@@ -281,6 +281,18 @@ test('UI redesign groups Steps timeline, renders Sources chips, table-scroll, of
   const outlineBox=await page.locator('.prompt-outline-text').first().boundingBox();
   expect(outlineBox&&outlineBox.width>40&&outlineBox.height>10).toBe(true);
   await page.locator('.prompt-outline-item').first().click();
+  // v2.3 bidirectional WAAPI accordion collapse, Obsidian Copper dark tokens, tab glider & telemetry spectrum
+  await page.locator('#messages .step-group .step-pill').click();
+  await expect(page.locator('#messages .step-rail')).toBeVisible();
+  await page.locator('#messages .step-group .step-pill').click();
+  await expect(page.locator('#messages .step-rail')).toBeHidden();
+  await expect(page.locator('#stats-bar .stats-spectrum-bar .stats-seg')).toHaveCount(1);
+  const convGliderTransform=await page.locator('#tab-glider').evaluate(el=>el.style.transform);
+  await page.locator('.tab-btn[data-ui-value="behavior"]').click();
+  await expect(page.locator('.behavior-page .kpi-icon-badge').first()).toBeVisible();
+  const behGliderTransform=await page.locator('#tab-glider').evaluate(el=>el.style.transform);
+  expect(behGliderTransform).not.toBe(convGliderTransform);
+  await page.locator('#theme-btn').click();
+  await expect.poll(()=>page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())).toBe('#e07a54');
   expect(errors).toEqual([]);
 });
-
