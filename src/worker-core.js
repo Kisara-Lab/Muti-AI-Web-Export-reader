@@ -365,7 +365,8 @@ function configureMarked(){
     if(href)return '<a href="'+escAttr(href)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"'+(token.title?' title="'+escAttr(token.title)+'"':'')+'>'+label+'</a>';
     if(/^file:\/\//i.test(rawHref)){
       const lm=/#(L\d+(?:-L?\d+)?)$/i.exec(rawHref);
-      return '<span class="ag-file-chip" title="'+escAttr(rawHref)+'"><span aria-hidden="true">📄</span><span>'+label+'</span>'+(lm?'<span class="ag-file-chip-line">:'+esc(lm[1])+'</span>':'')+'</span>';
+      const ico='<svg class="ag-file-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 1.8H4.2A1.4 1.4 0 0 0 2.8 3.2v9.6a1.4 1.4 0 0 0 1.4 1.4h7.6a1.4 1.4 0 0 0 1.4-1.4V5.5z"/><path d="M9.5 1.8v3.7h3.7"/></svg>';
+      return '<span class="ag-file-chip" title="'+escAttr(rawHref)+'">'+ico+'<span>'+label+'</span>'+(lm?'<span class="ag-file-chip-line">:'+esc(lm[1])+'</span>':'')+'</span>';
     }
     return label;
   };
@@ -392,29 +393,46 @@ function configureMarked(){
       rawCode=String(code||'');
       l=(lang||'').trim();
     }
-    l=String(l).split(/\s/,1)[0];
+    const rawLang=String(l).split(/\s/,1)[0];
+    let filePath='';
+    const colonIdx=rawLang.indexOf(':');
+    if(colonIdx>0&&colonIdx<rawLang.length-1){filePath=rawLang.slice(colonIdx+1);l=rawLang.slice(0,colonIdx);}
+    else l=rawLang;
     const safeCode=esc(rawCode);
-    if(l==='mermaid')return '<div class="visual" data-vkind="mermaid" data-vcode="'+escAttr(encodeURIComponent(rawCode))+'" data-vtitle="'+escAttr(t('流程图'))+'"><div class="vcap"><span class="vtitle">'+esc(t('流程图'))+'</span><span class="vcap-actions"><button class="vdl" type="button" data-ui-click="open-canvas-inline">'+esc(t('画布'))+'</button></span></div><div class="mermaid">'+safeCode+'</div><details class="vsrc"><summary>'+t('查看 Mermaid 源码')+'</summary><pre><code>'+safeCode+'</code></pre></details></div>';
+    if(l==='mermaid')return '<div class="visual" data-vkind="mermaid" data-vcode="'+escAttr(encodeURIComponent(rawCode))+'" data-vtitle="'+escAttr(t('流程图'))+'"><div class="vcap"><span class="vtitle">'+esc(t('流程图'))+'</span><span class="vcap-actions"><button class="vdl" type="button" data-ui-click="mermaid-zoom" data-ui-value="out" title="Zoom Out">−</button><button class="vdl mermaid-zoom-reset" type="button" data-ui-click="mermaid-zoom" data-ui-value="reset" title="Reset">100%</button><button class="vdl" type="button" data-ui-click="mermaid-zoom" data-ui-value="in" title="Zoom In">+</button><button class="vdl" type="button" data-ui-click="mermaid-svg" title="SVG">SVG</button><button class="vdl" type="button" data-ui-click="open-canvas-inline">'+esc(t('画布'))+'</button></span></div><div class="mermaid-viewport"><div class="mermaid">'+safeCode+'</div></div><details class="vsrc"><summary>'+t('查看 Mermaid 源码')+'</summary><pre><code>'+safeCode+'</code></pre></details></div>';
     const id='cb_'+Math.random().toString(36).slice(2);codes.set(id,rawCode);
-    const highlighted=rawCode.length<=65536&&typeof hljs!=='undefined'&&l&&hljs.getLanguage(l)
-      ?hljs.highlight(rawCode,{language:l}).value
-      :safeCode;
-    const lineCount=rawCode?rawCode.replace(/\n$/,'').split('\n').length:0;
     const langKey=(l||'plain').toLowerCase();
+    let highlighted,effectiveLang=l;
+    if((langKey==='diff'||langKey==='patch')&&rawCode.length<=65536){
+      highlighted=rawCode.split('\n').map(line=>{
+        const cls=line.startsWith('+++')||line.startsWith('---')?'is-meta':line.startsWith('@@')?'is-hunk':line.startsWith('+')?'is-add':line.startsWith('-')?'is-del':'';
+        return cls?'<span class="code-diff-line '+cls+'">'+esc(line)+'</span>':esc(line);
+      }).join('\n');
+    }else if(rawCode.length<=65536&&typeof hljs!=='undefined'&&l&&hljs.getLanguage(l)){
+      highlighted=hljs.highlight(rawCode,{language:l}).value;
+    }else if(!l&&rawCode.length<=16384&&typeof hljs!=='undefined'&&typeof hljs.highlightAuto==='function'){
+      const auto=hljs.highlightAuto(rawCode,['typescript','javascript','python','json','bash','html','css','sql','rust','go']);
+      highlighted=auto?.value||safeCode;
+      if(auto?.language)effectiveLang=auto.language;
+    }else{
+      highlighted=safeCode;
+    }
+    const lineCount=rawCode?rawCode.replace(/\n$/,'').split('\n').length:0;
     return '<div class="code-block" data-code-lines="'+lineCount+'">'
       +'<div class="code-block-header">'
       +'<span class="code-lang-dot" data-lang="'+escAttr(langKey)+'" aria-hidden="true"></span>'
       +'<span class="code-lang">'+esc(l)+'</span>'
+      +(filePath?'<span class="code-file-pill" title="'+escAttr(filePath)+'">'+esc(filePath)+'</span>':'')
       +'<div class="code-actions">'
       +(lineCount?'<span class="code-line-count">'+lineCount+'L</span>':'')
       +'<button type="button" class="code-action-btn" data-ui-click="code-wrap" aria-pressed="false" title="'+escAttr(t('自动换行'))+'">Wrap</button>'
       +'<button type="button" class="code-action-btn" data-ui-click="code-lines" aria-pressed="false" title="'+escAttr(t('行号'))+'">#</button>'
-      +'<button type="button" class="code-action-btn" data-ui-click="code-canvas" data-ui-value="'+id+'" data-code-lang="'+escAttr(l)+'" title="'+escAttr(t('在画布中打开'))+'">Canvas</button>'
+      +'<button type="button" class="code-action-btn" data-ui-click="code-canvas" data-ui-value="'+id+'" data-code-lang="'+escAttr(effectiveLang)+'" title="'+escAttr(t('在画布中打开'))+'">Canvas</button>'
       +(lineCount>32?'<button type="button" class="code-action-btn" data-ui-click="code-collapse" aria-expanded="true" title="'+escAttr(t('折叠代码'))+'">'+esc(t('折叠'))+'</button>':'')
       +'<button type="button" class="copy-btn" data-ui-click="copy-code" data-ui-value="'+id+'">'+t('复制')+'</button>'
       +'</div>'
       +'</div>'
-      +'<div class="code-body"><div class="code-gutter" aria-hidden="true"></div><pre><code id="'+id+'" class="'+(l?'language-'+escAttr(l):'')+'">'+highlighted+'</code></pre></div>'
+      +'<div class="code-body"><div class="code-gutter" aria-hidden="true"></div><pre><code id="'+id+'" class="'+(effectiveLang?'language-'+escAttr(effectiveLang):'')+'">'+highlighted+'</code></pre></div>'
       +'</div>';
   };
   const baseTable=marked.Renderer.prototype.table;
