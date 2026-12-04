@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/UMmNQktD1oKsdZcWJKyc75OJiokb+x9PgV9hP4zapc=' 'sha256-tMIvewdj4Er6it91vRKx68b9zhu5Sxm35MV7o9YOuqs=' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com blob:; script-src-attr 'none'; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; img-src blob: data: https: http:; font-src data:; connect-src blob:; worker-src blob:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dzRf6Xbk98UTm2CqWDtWtGdEfvGRbv3ki4Um12K/Zvo=' 'sha256-tMIvewdj4Er6it91vRKx68b9zhu5Sxm35MV7o9YOuqs=' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com blob:; script-src-attr 'none'; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; img-src blob: data: https: http:; font-src data:; connect-src blob:; worker-src blob:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Multi-AI Web Export Reader — Local 9-Platform AI &amp; Coding Agent Viewer</title>
@@ -775,7 +775,28 @@ mark.cs.active { background:var(--accent); color:#fff; }
 .redaction-chip { padding:4px 8px; border-radius:999px; background:var(--bg3); border:1px solid var(--border); color:var(--text2); font-size:11px; font-variant-numeric:tabular-nums; }
 .redaction-findings { display:grid; gap:7px; max-height:310px; overflow:auto; margin:12px 0; }
 .redaction-finding { padding:9px 11px; border:1px solid var(--border); border-radius:9px; background:var(--bg); font-size:11.5px; }
-.redaction-finding-head { display:flex; justify-content:space-between; gap:10px; color:var(--text3); }
+.redaction-finding-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; color:var(--text3); }
+.redaction-finding-title { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 10px; min-width:0; }
+.redaction-allow-btn { flex-shrink:0; padding:2px 8px; border:1px solid var(--border); border-radius:6px; background:var(--bg2); color:var(--text2); font:inherit; font-size:11px; cursor:pointer; transition:border-color .15s, color .15s, background .15s; }
+.redaction-allow-btn:hover { border-color:var(--accent); color:var(--accent); background:var(--bg3); }
+.redaction-allow-chip { display:inline-flex; align-items:center; gap:6px; border-color:color-mix(in srgb,var(--accent) 45%,var(--border)); }
+.redaction-chip-btn { padding:1px 6px; border:1px solid var(--border); border-radius:5px; background:var(--bg2); color:var(--text2); font:inherit; font-size:10.5px; cursor:pointer; }
+.redaction-chip-btn:hover { border-color:var(--red); color:var(--red); }
+.redaction-dict { margin:10px 0 12px; padding:11px 13px; border:1px solid var(--border); border-radius:11px; background:var(--bg3); }
+.redaction-dict-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px; }
+.redaction-dict-head b { font-size:12.5px; color:var(--text); }
+.redaction-dict-stats { font-size:11px; color:var(--text3); font-variant-numeric:tabular-nums; }
+.redaction-dict-help { margin:0 0 8px !important; font-size:11px !important; color:var(--text3); }
+.redaction-dict-packs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:9px; }
+.redaction-pack-chip { padding:5px 10px; border:1px solid var(--border); border-radius:999px; background:var(--bg2); color:var(--text2); font:inherit; font-size:11.5px; cursor:pointer; transition:border-color .15s, background .15s, color .15s; }
+.redaction-pack-chip:hover { border-color:var(--border2); color:var(--text); }
+.redaction-pack-chip.active { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,var(--bg2)); color:var(--accent); font-weight:600; }
+.redaction-dict-actions { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:8px; }
+.redaction-mini-btn { padding:5px 10px; border:1px solid var(--border); border-radius:7px; background:var(--bg2); color:var(--text2); font:inherit; font-size:11.5px; cursor:pointer; transition:border-color .15s, background .15s, color .15s; }
+.redaction-mini-btn:hover:not(:disabled) { border-color:var(--accent); color:var(--text); background:var(--bg); }
+.redaction-mini-btn:disabled { opacity:.45; cursor:not-allowed; }
+.redaction-dict-persist { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding-top:7px; border-top:1px dashed var(--border); }
+.redaction-persist-label { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; color:var(--text2); cursor:pointer; }
 .redaction-preview { margin-top:5px; color:var(--text2); font-family:ui-monospace,SFMono-Regular,Consolas,monospace; word-break:break-all; }
 .redaction-reason { margin-top:4px; color:var(--text3); }
 .redaction-actions { position:sticky; bottom:-22px; z-index:2; display:flex; justify-content:flex-end; gap:8px; margin:14px -24px -22px; padding:12px 24px; background:var(--bg2); border-top:1px solid var(--border); border-radius:0 0 16px 16px; }
@@ -7771,6 +7792,344 @@ function kimiCliExportCore(){
   };
 }
 
+// Repo-maintained secret-word dictionary and O(n) Aho-Corasick multi-pattern matcher.
+function redactionDictionaryCore(){
+  const MAX_IMPORTED_TERMS=25000,MAX_TERM_LENGTH=256,MAX_IMPORTED_BYTES=2*1024*1024;
+  const PLACEHOLDER_VALUES=new Set(['changeme','change-me','change_me','your-api-key','your_api_key','your-token','your_token','your-secret','your_secret','your-password','your_password','your-key','your_key','replace-me','replace_me','placeholder','example','example-key','example_key','dummy','test-key','test_key','sample','redacted','none','null','undefined','true','false','xxx','xxxx','xxxxx','xxxxxx','<token>','<secret>','<password>','<api-key>','<your-key>','${token}','${secret}','${api_key}']);
+
+  function hashToken(value){
+    const s=String(value??'');
+    let h1=0x811c9dc5,h2=0x9e3779b9;
+    for(let i=0;i<s.length;i++){
+      const c=s.charCodeAt(i);
+      h1=Math.imul(h1^c,0x01000193)>>>0;
+      h2=Math.imul(h2^(c+(i&255)),0x85ebca6b)>>>0;
+    }
+    return 'h_'+h1.toString(16).padStart(8,'0')+h2.toString(16).padStart(8,'0');
+  }
+
+  const kv=(terms,pack,label,reason)=>terms.map(term=>({term,pack,label,reason,mode:'key_value',caseSensitive:false,wholeWord:true}));
+  const host=(terms,pack,label,reason)=>terms.map(term=>({term,pack,label,reason,mode:'hostname',caseSensitive:false,wholeWord:false}));
+
+  const BUILTIN_DICTIONARY_PACKS=[
+    {
+      id:'ai_cloud',
+      name:'AI / 云厂商密钥与凭据词',
+      enName:'AI & Cloud Credentials',
+      description:'覆盖国内外大模型、向量库、云厂商、CDN、Git/包仓库、支付、消息与监控服务的环境变量与凭据键名。',
+      enDescription:'Environment and config keys for global/domestic AI, vector DBs, cloud/CDN, registries, payments, webhooks, and observability.',
+      defaultEnabled:true,
+      entries:[
+        ...kv([
+          // Global AI, LLM, Audio/Video & Vector DBs
+          'OPENAI_API_KEY','OPENAI_ADMIN_KEY','OPENAI_ORG_ID','OPENAI_PROJECT_ID','OPENAI_SECRET_KEY','AZURE_OPENAI_API_KEY','AZURE_OPENAI_KEY',
+          'ANTHROPIC_API_KEY','CLAUDE_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','GOOGLE_AI_API_KEY','VERTEX_API_KEY','PALM_API_KEY',
+          'HUGGINGFACE_TOKEN','HUGGING_FACE_HUB_TOKEN','HF_TOKEN','HF_API_KEY','REPLICATE_API_TOKEN','GROQ_API_KEY',
+          'DEEPSEEK_API_KEY','OPENROUTER_API_KEY','COHERE_API_KEY','MISTRAL_API_KEY','PERPLEXITY_API_KEY','PPLX_API_KEY',
+          'XAI_API_KEY','GROK_API_KEY','TOGETHER_API_KEY','FIREWORKS_API_KEY','NVIDIA_API_KEY','NVAPI_KEY','CEREBRAS_API_KEY',
+          'ANYSCALE_API_KEY','BASETEN_API_KEY','MODAL_TOKEN_ID','MODAL_TOKEN_SECRET','RUNPOD_API_KEY','LAMBDA_API_KEY',
+          'STABILITY_API_KEY','ELEVENLABS_API_KEY','RUNWAY_API_KEY','SUNO_API_KEY','LUMA_API_KEY','KLING_API_KEY','VIDU_API_KEY',
+          'ASSEMBLYAI_API_KEY','DEEPGRAM_API_KEY','VOYAGE_API_KEY','JINA_API_KEY','UNSTRUCTURED_API_KEY','LLAMA_CLOUD_API_KEY',
+          'PINECONE_API_KEY','QDRANT_API_KEY','WEAVIATE_API_KEY','ZILLIZ_API_KEY','MILVUS_TOKEN','CHROMA_API_KEY',
+          'LANGSMITH_API_KEY','LANGCHAIN_API_KEY','LANGFUSE_SECRET_KEY','LANGFUSE_PUBLIC_KEY','HELICONE_API_KEY','WANDB_API_KEY',
+          'COMET_API_KEY','MLFLOW_TRACKING_PASSWORD','ARIZE_API_KEY','BRAINTRUST_API_KEY','CONFIDENT_API_KEY',
+          // Domestic AI & LLM
+          'DASHSCOPE_API_KEY','QWEN_API_KEY','QIANFAN_AK','QIANFAN_SK','QIANFAN_ACCESS_KEY','QIANFAN_SECRET_KEY','ERNIE_API_KEY',
+          'ZHIPU_API_KEY','GLM_API_KEY','MOONSHOT_API_KEY','KIMI_API_KEY','MINIMAX_API_KEY','MINIMAX_GROUP_ID',
+          'BAICHUAN_API_KEY','STEPFUN_API_KEY','YI_API_KEY','ARK_API_KEY','DOUBAO_API_KEY','HUNYUAN_SECRET_ID','HUNYUAN_SECRET_KEY',
+          'SPARK_APP_ID','SPARK_API_KEY','SPARK_API_SECRET','SENSETIME_API_KEY','SILICONFLOW_API_KEY','MODEL_SCOPE_TOKEN',
+          // AWS / GCP / Azure / Cloudflare / Fastly / OCI / Domestic Cloud
+          'AWS_ACCESS_KEY_ID','AWS_SECRET_ACCESS_KEY','AWS_SESSION_TOKEN','AWS_SECRET_KEY','AWS_KMS_KEY_ID','AWS_COGNITO_CLIENT_SECRET',
+          'AWS_BEDROCK_API_KEY','S3_ACCESS_KEY','S3_SECRET_KEY','SES_SMTP_PASSWORD','RDS_PASSWORD',
+          'GCP_SERVICE_ACCOUNT','GOOGLE_APPLICATION_CREDENTIALS','GCP_PRIVATE_KEY','GCP_API_KEY','FIREBASE_PRIVATE_KEY','FIREBASE_ADMIN_SDK_KEY','FIREBASE_API_KEY','FCM_SERVER_KEY',
+          'AZURE_CLIENT_SECRET','AZURE_TENANT_ID','AZURE_CLIENT_ID','AZURE_SUBSCRIPTION_ID','AZURE_STORAGE_KEY','AZURE_SAS_TOKEN','AZURE_STORAGE_CONNECTION_STRING','AZURE_COSMOS_KEY','AZURE_SERVICEBUS_CONNECTION_STRING','AZURE_AI_KEY',
+          'CLOUDFLARE_API_TOKEN','CLOUDFLARE_API_KEY','CF_API_TOKEN','CF_GLOBAL_API_KEY','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','FASTLY_API_TOKEN','AKAMAI_CLIENT_SECRET','BUNNY_API_KEY',
+          'OCI_PRIVATE_KEY','IBM_CLOUD_API_KEY','SCALEWAY_SECRET_KEY','HETZNER_API_TOKEN','OVH_APPLICATION_SECRET','OVH_CONSUMER_KEY',
+          'ALIBABA_CLOUD_ACCESS_KEY_ID','ALIBABA_CLOUD_ACCESS_KEY_SECRET','ALIYUN_ACCESS_KEY_ID','ALIYUN_ACCESS_KEY_SECRET','OSS_ACCESS_KEY_ID','OSS_ACCESS_KEY_SECRET',
+          'TENCENT_SECRET_ID','TENCENT_SECRET_KEY','QCLOUD_SECRET_ID','QCLOUD_SECRET_KEY','COS_SECRET_ID','COS_SECRET_KEY',
+          'HUAWEICLOUD_SDK_AK','HUAWEICLOUD_SDK_SK','OBS_ACCESS_KEY','OBS_SECRET_KEY','KSYUN_ACCESS_KEY','KSYUN_SECRET_KEY',
+          'QINIU_ACCESS_KEY','QINIU_SECRET_KEY','UPYUN_OPERATOR','UPYUN_PASSWORD','BAIDU_BCE_ACCESS_KEY','BAIDU_BCE_SECRET_KEY',
+          'VOLC_ACCESSKEY','VOLC_SECRETKEY','JDCLOUD_ACCESS_KEY','JDCLOUD_SECRET_KEY','UCLOUD_PUBLIC_KEY','UCLOUD_PRIVATE_KEY',
+          // PaaS / Hosting / Git / Package Registries
+          'VERCEL_TOKEN','VERCEL_OIDC_TOKEN','NETLIFY_AUTH_TOKEN','SUPABASE_SERVICE_ROLE_KEY','SUPABASE_ANON_KEY','SUPABASE_KEY',
+          'NEON_DATABASE_URL','PLANETSCALE_TOKEN','UPSTASH_REDIS_REST_TOKEN','DO_API_TOKEN','DIGITALOCEAN_TOKEN','LINODE_TOKEN','VULTR_API_KEY',
+          'FLY_API_TOKEN','RENDER_API_KEY','RAILWAY_TOKEN','HEROKU_API_KEY','CONVEX_DEPLOY_KEY','TURSO_AUTH_TOKEN',
+          'GITHUB_TOKEN','GH_TOKEN','GITHUB_PAT','GITHUB_CLIENT_SECRET','GITHUB_WEBHOOK_SECRET','GITLAB_TOKEN','GL_TOKEN','GITLAB_PRIVATE_TOKEN',
+          'BITBUCKET_APP_PASSWORD','GITEE_TOKEN','GITEA_TOKEN','CODEBERG_TOKEN','NPM_TOKEN','PYPI_TOKEN','TWINE_PASSWORD',
+          'DOCKER_PASSWORD','DOCKER_TOKEN','DOCKER_HUB_TOKEN','GHCR_TOKEN','CR_PAT','NUGET_API_KEY','RUBYGEMS_API_KEY',
+          'CARGO_REGISTRY_TOKEN','MAVEN_PASSWORD','GRADLE_PUBLISH_SECRET','COMPOSER_AUTH','HEX_API_KEY','PUB_CREDENTIALS',
+          // Messaging / Email / Payments / Auth / Observability / Search / Maps
+          'SLACK_BOT_TOKEN','SLACK_SIGNING_SECRET','SLACK_WEBHOOK_URL','DISCORD_BOT_TOKEN','DISCORD_TOKEN','DISCORD_WEBHOOK_URL',
+          'TELEGRAM_BOT_TOKEN','TG_BOT_TOKEN','WHATSAPP_ACCESS_TOKEN','LINE_CHANNEL_ACCESS_TOKEN','LINE_CHANNEL_SECRET',
+          'FEISHU_WEBHOOK_SECRET','FEISHU_APP_SECRET','LARK_APP_SECRET','DINGTALK_SECRET','DINGTALK_ACCESS_TOKEN','WECOM_CORP_SECRET','WECOM_WEBHOOK_KEY',
+          'TWILIO_AUTH_TOKEN','TWILIO_ACCOUNT_SID','VONAGE_API_SECRET','PLIVO_AUTH_TOKEN',
+          'SENDGRID_API_KEY','MAILGUN_API_KEY','RESEND_API_KEY','POSTMARK_SERVER_TOKEN','MAILJET_API_SECRET','BREVO_API_KEY','SPARKPOST_API_KEY',
+          'STRIPE_SECRET_KEY','STRIPE_API_KEY','STRIPE_WEBHOOK_SECRET','PAYPAL_CLIENT_SECRET','BRAINTREE_PRIVATE_KEY','SQUARE_ACCESS_TOKEN',
+          'ADYEN_API_KEY','RAZORPAY_KEY_SECRET','CHECKOUT_SECRET_KEY','PLAID_SECRET','WISE_API_TOKEN',
+          'WECHAT_PAY_API_KEY','WECHAT_PAY_API_V3_KEY','WECHAT_MCH_KEY','WECHAT_PRIVATE_KEY','ALIPAY_PRIVATE_KEY','ALIPAY_APP_PRIVATE_KEY','UNIONPAY_PRIVATE_KEY',
+          'AUTH0_CLIENT_SECRET','CLERK_SECRET_KEY','OKTA_API_TOKEN','KEYCLOAK_CLIENT_SECRET','NEXTAUTH_SECRET','WORKOS_API_KEY','STYTCH_SECRET',
+          'DATADOG_API_KEY','DD_API_KEY','SENTRY_AUTH_TOKEN','SENTRY_DSN','NEW_RELIC_LICENSE_KEY','GRAFANA_API_KEY','PAGERDUTY_API_KEY',
+          'HONEYCOMB_API_KEY','DYNATRACE_API_TOKEN','SPLUNK_HEC_TOKEN','ROLLBAR_ACCESS_TOKEN','BUGSNAG_API_KEY',
+          'MIXPANEL_TOKEN','AMPLITUDE_API_KEY','POSTHOG_API_KEY','SEGMENT_WRITE_KEY','INTERCOM_ACCESS_TOKEN','ZENDESK_API_TOKEN',
+          'HUBSPOT_API_KEY','SALESFORCE_CLIENT_SECRET','SHOPIFY_ACCESS_TOKEN','ALGOLIA_ADMIN_KEY','MEILISEARCH_MASTER_KEY','TYPESENSE_API_KEY',
+          'MAPBOX_ACCESS_TOKEN','GOOGLE_MAPS_API_KEY','AMAP_KEY','BAIDU_MAP_AK','TENCENT_MAP_KEY'
+        ],'ai_cloud','API 密钥','内置 AI / 云厂商凭据词典命中')
+      ]
+    },
+    {
+      id:'dev_infra',
+      name:'研发与内网资产词',
+      enName:'Dev & Internal Infra',
+      description:'覆盖各类数据库/缓存/队列连接串、加密私钥、CI/CD 与代理密钥键名，以及 .internal/.corp/.local 等内网域名后缀。',
+      enDescription:'Database/cache/queue URIs, crypto/signing keys, CI/CD & proxy credentials, and internal domain suffixes.',
+      defaultEnabled:true,
+      entries:[
+        ...kv([
+          // Databases, Caches, Queues & Analytics
+          'DATABASE_URL','DB_URL','DB_URI','DB_PASSWORD','DB_PASS','DB_USER','DB_USERNAME',
+          'POSTGRES_URL','POSTGRES_URI','POSTGRES_PASSWORD','PGPASSWORD','PGUSER',
+          'MYSQL_URL','MYSQL_PASSWORD','MYSQL_ROOT_PASSWORD','MARIADB_PASSWORD','MARIADB_ROOT_PASSWORD',
+          'MSSQL_SA_PASSWORD','ORACLE_PASSWORD','TIDB_PASSWORD','OCEANBASE_PASSWORD','POLARDB_PASSWORD','GAUSSDB_PASSWORD','DM_PASSWORD','KINGBASE_PASSWORD',
+          'MONGO_URI','MONGODB_URI','MONGO_PASSWORD','COUCHDB_PASSWORD','COUCHBASE_PASSWORD','CASSANDRA_PASSWORD','SCYLLA_PASSWORD','NEO4J_PASSWORD',
+          'REDIS_URL','REDIS_URI','REDIS_PASSWORD','REDIS_AUTH','VALKEY_PASSWORD','DRAGONFLY_PASSWORD','MEMCACHED_PASSWORD',
+          'AMQP_URL','RABBITMQ_URL','RABBITMQ_PASSWORD','ROCKETMQ_SECRET_KEY','PULSAR_TOKEN','KAFKA_PASSWORD','KAFKA_SASL_PASSWORD','NATS_TOKEN','EMQX_PASSWORD',
+          'CLICKHOUSE_PASSWORD','DORIS_PASSWORD','STARROCKS_PASSWORD','SNOWFLAKE_PASSWORD','SNOWFLAKE_PRIVATE_KEY','DATABRICKS_TOKEN','REDSHIFT_PASSWORD',
+          'INFLUXDB_TOKEN','INFLUXDB_PASSWORD','ELASTICSEARCH_PASSWORD','ELASTIC_PASSWORD','OPENSEARCH_PASSWORD','SOLR_PASSWORD',
+          'SQLITE_ENCRYPTION_KEY','MINIO_ROOT_PASSWORD','MINIO_SECRET_KEY','MINIO_ACCESS_KEY','CEPH_KEY','ETCD_PASSWORD','ZOOKEEPER_PASSWORD',
+          // Crypto, Signing, Auth & Certificates
+          'JWT_SECRET','JWT_PRIVATE_KEY','JWT_SIGNING_KEY','JWK_PRIVATE_KEY','SESSION_SECRET','COOKIE_SECRET','CSRF_SECRET','HMAC_SECRET',
+          'ENCRYPTION_KEY','DECRYPTION_KEY','AES_KEY','CHACHA_KEY','RSA_PRIVATE_KEY','ECDSA_PRIVATE_KEY','ED25519_PRIVATE_KEY',
+          'MASTER_KEY','APP_KEY','SECRET_KEY','SECRET_KEY_BASE','SIGNING_KEY','SIGNING_SECRET','WEBHOOK_SECRET',
+          'OAUTH_CLIENT_SECRET','OIDC_CLIENT_SECRET','SAML_CERT_KEY','SAML_PRIVATE_KEY',
+          'SSH_PRIVATE_KEY','SSH_PASSPHRASE','GPG_PRIVATE_KEY','PGP_PRIVATE_KEY','TLS_PRIVATE_KEY','SSL_PRIVATE_KEY',
+          'CERT_PASSWORD','KEYSTORE_PASSWORD','TRUSTSTORE_PASSWORD','P12_PASSWORD','PFX_PASSWORD','PEM_PASSPHRASE',
+          // K8s, Containers, IaC & CI/CD
+          'KUBECONFIG','KUBE_TOKEN','KUBERNETES_TOKEN','RANCHER_TOKEN','OPENSHIFT_TOKEN','HELM_REPO_PASSWORD','DOCKER_AUTH_CONFIG','NPMRC_TOKEN',
+          'TERRAFORM_TOKEN','TF_TOKEN','TF_VAR_SECRET','PULUMI_ACCESS_TOKEN','ANSIBLE_VAULT_PASSWORD','PACKER_TOKEN',
+          'VAULT_TOKEN','VAULT_ROLE_ID','VAULT_SECRET_ID','BOUNDARY_TOKEN','CONSUL_HTTP_TOKEN','NOMAD_TOKEN',
+          'JENKINS_API_TOKEN','JENKINS_PASSWORD','CIRCLECI_TOKEN','TRAVIS_TOKEN','BUILDKITE_AGENT_TOKEN','DRONE_TOKEN','ARGO_CD_TOKEN','ARGOCD_AUTH_TOKEN',
+          'HARBOR_PASSWORD','SONAR_TOKEN','SNYK_TOKEN','ARTIFACTORY_API_KEY','NEXUS_PASSWORD',
+          // Proxies, VPNs, Mail, Directory & Hardware BMC
+          'BASIC_AUTH_PASSWORD','PROXY_PASSWORD','HTTP_PROXY_PASSWORD','SOCKS_PASSWORD','SOCKS5_PASSWORD',
+          'SMTP_PASSWORD','IMAP_PASSWORD','POP3_PASSWORD','LDAP_BIND_PASSWORD','AD_BIND_PASSWORD','KERBEROS_KEYTAB','RADIUS_SECRET',
+          'ADMIN_PASSWORD','ROOT_PASSWORD','SUDO_PASSWORD','WIFI_PASSWORD','VPN_PASSWORD','IPMI_PASSWORD','IDRAC_PASSWORD','ILO_PASSWORD','BMC_PASSWORD',
+          'WIREGUARD_PRIVATE_KEY','OPENVPN_PASSWORD','TAILSCALE_AUTHKEY','ZEROTIER_API_TOKEN','NGROK_AUTHTOKEN','FRP_TOKEN','CLOUDFLARED_TOKEN'
+        ],'dev_infra','凭据或令牌','内置研发凭据键名命中'),
+        ...host([
+          '.internal','.corp','.intra','.lan','.local','.home.arpa','.intranet','.private',
+          '.dev.local','.staging.local','.prod.local','.test.local','.corp.local','.lan.local','.localdomain',
+          '.dev.internal','.staging.internal','.uat.internal','.qa.internal','.pre.internal','.prod.internal','.test.internal','.corp.internal',
+          '.k8s.local','.cluster.local','.svc.cluster.local','.pod.cluster.local',
+          '.internal.net','.corp.net','.office.net','.vpn.internal','.db.internal','.cache.internal','.redis.internal',
+          '.mq.internal','.kafka.internal','.git.internal','.ci.internal','.registry.internal','.nexus.internal','.artifactory.internal','.harbor.internal',
+          '.consul','.service.consul','.nomad','.vault','.etcd'
+        ],'dev_infra','内网域名','内置内网域名后缀词典命中')
+      ]
+    },
+    {
+      id:'pii_personal',
+      name:'个人隐私与身份字段词',
+      enName:'Personal Identity & PII Fields',
+      description:'仅覆盖客观的个人证件、金融账户、住址与医疗编号等隐私字段名，不包含任何立场或内容审查词汇。',
+      enDescription:'Objective personal ID, financial account, address, and medical record field triggers only.',
+      defaultEnabled:false,
+      entries:[
+        ...kv([
+          // 中文证件与身份
+          '身份证号','身份证号码','居民身份证','临时身份证','军官证号','士兵证号','护照号','护照号码','港澳通行证',
+          '港澳居民来往内地通行证','台湾居民来往大陆通行证','台胞证','居住证号','户口簿号','驾驶证号','行驶证号',
+          '船员证号','执业证号','资格证号','社保卡号','社会保障号','医保卡号','医保编号','公积金账号','个人公积金号',
+          '出生证明编号','学籍号','学号','员工编号','工号','考勤号',
+          // 中文金融与税务
+          '银行卡号','储蓄卡号','借记卡号','信用卡号','开户行','开户银行','银行账号','对公账号','联行号','支行行号',
+          '支付密码','取款密码','交易密码','安全码','支付宝账号','微信钱包','统一社会信用代码','纳税人识别号','税号',
+          '营业执照号','发票代码','发票号码','保单号','理赔号','证券账号','资金账号','基金账号',
+          // 中文联系、地址与设备
+          '真实姓名','联系人姓名','紧急联系人','紧急联系电话','监护人姓名','监护人电话','配偶姓名','配偶电话',
+          '家庭住址','户籍地址','现居地址','居住地址','常住地址','通讯地址','邮寄地址','收货地址','办公地址',
+          '个人电话','手机号码','备用手机','固定电话','座机号','联系电话','传真号','电子邮箱','个人邮箱','备用邮箱',
+          '微信号','微信ID','QQ号','钉钉号','飞书号','车牌号','车架号','VIN码','发动机号','设备IMEI','MAC地址','序列号',
+          // 中文医疗客观字段
+          '病历号','门诊号','住院号','就诊卡号','诊疗卡号','检查单号','检验单号','处方号','体检编号','健康档案号',
+          // English PII Fields
+          'passport_number','passport_no','national_id','id_card','id_number','citizen_id','resident_id',
+          'tax_id','tin_number','ein_number','vat_number','ssn','social_security_number','sin_number','nino',
+          'bank_account','account_number','iban','swift_code','bic_code','routing_number','sort_code','bsb_number','ifsc_code',
+          'credit_card','debit_card','card_number','cvv','cvc','card_expiry','pin_code',
+          'driver_license','drivers_license','license_number','vehicle_vin','license_plate',
+          'medical_record_number','mrn','patient_id','health_insurance_id','policy_number','claim_number',
+          'emergency_contact','emergency_phone','home_address','residential_address','mailing_address','billing_address','shipping_address',
+          'postal_code','zip_code','date_of_birth','dob','birth_date','place_of_birth','mother_maiden_name',
+          'full_name','legal_name','phone_number','mobile_number','personal_email','imei','imsi','iccid','mac_address','serial_number'
+        ],'pii_personal','个人隐私字段','内置个人隐私字段词典命中')
+      ]
+    }
+  ];
+
+  function createAhoCorasickMatcher(entries){
+    const list=(entries||[]).filter(e=>e&&typeof e.term==='string'&&e.term.length>0);
+    const EMPTY=[];
+    if(!list.length)return{search:()=>EMPTY};
+    let minLen=Infinity,onlyKvOrHost=true,hasKv=false,hasHost=false;
+    const nodes=[{next:Object.create(null),fail:0,out:null}];
+    for(const entry of list){
+      if(entry.term.length<minLen)minLen=entry.term.length;
+      if(entry.mode==='key_value')hasKv=true;
+      else if(entry.mode==='hostname')hasHost=true;
+      else onlyKvOrHost=false;
+      const lower=entry.term.toLowerCase();
+      let state=0;
+      for(let i=0;i<lower.length;i++){
+        const ch=lower[i];
+        if(nodes[state].next[ch]===undefined){
+          nodes[state].next[ch]=nodes.length;
+          nodes.push({next:Object.create(null),fail:0,out:null});
+        }
+        state=nodes[state].next[ch];
+      }
+      if(!nodes[state].out)nodes[state].out=[];
+      nodes[state].out.push(entry);
+    }
+    const queue=[];
+    for(const ch of Object.keys(nodes[0].next)){
+      const child=nodes[0].next[ch];
+      nodes[child].fail=0;
+      queue.push(child);
+    }
+    for(let head=0;head<queue.length;head++){
+      const r=queue[head];
+      for(const ch of Object.keys(nodes[r].next)){
+        const u=nodes[r].next[ch];
+        queue.push(u);
+        let f=nodes[r].fail;
+        while(f>0&&nodes[f].next[ch]===undefined)f=nodes[f].fail;
+        const target=nodes[f].next[ch];
+        nodes[u].fail=target!==undefined?target:0;
+        const failOut=nodes[nodes[u].fail].out;
+        if(failOut)nodes[u].out=nodes[u].out?nodes[u].out.concat(failOut):failOut.slice();
+      }
+    }
+    const ASCII_LOWER=Array.from({length:128},(_,i)=>String.fromCharCode(i>=65&&i<=90?i+32:i));
+    const rootNext=nodes[0].next;
+    const isAsciiWord=ch=>!!ch&&((ch>='0'&&ch<='9')||(ch>='A'&&ch<='Z')||(ch>='a'&&ch<='z')||ch==='_');
+    const isHostChar=ch=>!!ch&&((ch>='0'&&ch<='9')||(ch>='A'&&ch<='Z')||(ch>='a'&&ch<='z')||ch==='.'||ch==='-'||ch==='_');
+    function search(text){
+      if(!text||text.length<minLen)return EMPTY;
+      if(onlyKvOrHost&&(!hasHost||text.indexOf('.')===-1)&&(!hasKv||(text.indexOf('=')===-1&&text.indexOf(':')===-1&&text.indexOf('：')===-1)))return EMPTY;
+      const hits=[];
+      let state=0;
+      for(let i=0;i<text.length;i++){
+        const code=text.charCodeAt(i);
+        const ch=code<128?ASCII_LOWER[code]:text[i].toLowerCase();
+        if(state===0){
+          state=rootNext[ch]||0;
+        }else{
+          while(state>0&&nodes[state].next[ch]===undefined)state=nodes[state].fail;
+          state=nodes[state].next[ch]||0;
+        }
+        const out=nodes[state].out;
+        if(!out)continue;
+        for(const entry of out){
+          const len=entry.term.length,start=i-len+1,end=i+1;
+          if(start<0)continue;
+          if(entry.caseSensitive&&text.slice(start,end)!==entry.term)continue;
+          if(entry.wholeWord){
+            if(isAsciiWord(text[start-1])||isAsciiWord(text[end]))continue;
+          }
+          if(entry.mode==='key_value'){
+            const rest=text.slice(end);
+            const assign=rest.match(/^[ \t]*(?:["']?[ \t]*[:=：][ \t]*)/);
+            if(!assign)continue;
+            const vStart=end+assign[0].length,after=text.slice(vStart);
+            const valMatch=after.match(/^(?:"([^"\r\n]{1,256})"|'([^'\r\n]{1,256})'|([^\s,"'，。；;<>\]})]{1,256}))/);
+            if(!valMatch)continue;
+            const rawVal=valMatch[1]??valMatch[2]??valMatch[3]??'';
+            const trimmed=rawVal.trim();
+            if(!trimmed||PLACEHOLDER_VALUES.has(trimmed.toLowerCase()))continue;
+            const quoteOffset=(valMatch[1]!==undefined||valMatch[2]!==undefined)?1:0;
+            hits.push({start:vStart+quoteOffset,end:vStart+quoteOffset+rawVal.length,label:entry.label||'凭据或令牌',reason:entry.reason||'密词词典键值对命中',evidence:'definite',method:'dictionary'});
+            continue;
+          }
+          if(entry.mode==='hostname'){
+            if(isHostChar(text[end]))continue;
+            let left=start;
+            while(left>0&&isHostChar(text[left-1]))left--;
+            if(left>=start)continue;
+            const hostStr=text.slice(left,end);
+            if(!/[A-Za-z0-9]/.test(hostStr[0])||hostStr.startsWith('..'))continue;
+            hits.push({start:left,end,label:entry.label||'内网域名',reason:entry.reason||'内置内网域名后缀词典命中',evidence:'definite',method:'dictionary'});
+            continue;
+          }
+          hits.push({start,end,label:entry.label||'密词词典',reason:entry.reason||'密词词典精确命中',evidence:'definite',method:'dictionary'});
+        }
+      }
+      return hits;
+    }
+    return{search};
+  }
+
+  function parseImportedDictionary(input){
+    const entries=[];
+    if(Array.isArray(input)){
+      for(const item of input){
+        if(typeof item==='string'){const t=item.trim();if(t)entries.push({term:t,label:'导入密词',reason:'用户导入密词词典',caseSensitive:false,wholeWord:false,mode:'value'});}
+        else if(item&&typeof item==='object'&&typeof item.term==='string'){const t=item.term.trim();if(t)entries.push({term:t,label:String(item.label||item.category||'导入密词').slice(0,40),reason:'用户导入密词词典',caseSensitive:item.caseSensitive===true,wholeWord:item.wholeWord===true,mode:'value'});}
+      }
+    }else if(typeof input==='string'){
+      const trimmed=input.trim();
+      if(trimmed.startsWith('[')||trimmed.startsWith('{')){
+        try{
+          const parsed=JSON.parse(trimmed);
+          const list=Array.isArray(parsed)?parsed:Array.isArray(parsed?.terms)?parsed.terms:Array.isArray(parsed?.entries)?parsed.entries:[];
+          return parseImportedDictionary(list);
+        }catch{}
+      }
+      for(const rawLine of input.split(/\r?\n/)){
+        const line=rawLine.trim();
+        if(!line||line.startsWith('#')||line.startsWith('//'))continue;
+        if(line.includes(',')&&!line.startsWith('"')){
+          const parts=line.split(',');
+          const term=(parts[0]||'').trim();
+          if(!term||/^term$/i.test(term))continue;
+          const label=(parts[1]||'').trim()||'导入密词';
+          const caseSensitive=/^(?:1|true|yes)$/i.test((parts[2]||'').trim());
+          const wholeWord=/^(?:1|true|yes)$/i.test((parts[3]||'').trim());
+          entries.push({term,label:label.slice(0,40),reason:'用户导入密词词典',caseSensitive,wholeWord,mode:'value'});
+        }else{
+          entries.push({term:line,label:'导入密词',reason:'用户导入密词词典',caseSensitive:false,wholeWord:false,mode:'value'});
+        }
+      }
+    }
+    const dedup=new Map();
+    let totalChars=0;
+    for(const e of entries){
+      if(e.term.length>MAX_TERM_LENGTH)throw new Error(`Imported dictionary term exceeds ${MAX_TERM_LENGTH} characters.`);
+      const key=(e.caseSensitive?'1':'0')+':'+e.term.toLowerCase()+':'+e.term;
+      if(!dedup.has(key)){
+        if(dedup.size>=MAX_IMPORTED_TERMS)throw new Error(`Imported dictionary exceeds ${MAX_IMPORTED_TERMS} terms.`);
+        totalChars+=e.term.length;
+        if(totalChars>MAX_IMPORTED_BYTES)throw new Error('Imported dictionary exceeds 2 MiB size limit.');
+        dedup.set(key,e);
+      }
+    }
+    return [...dedup.values()];
+  }
+
+  function listPacks(){
+    return BUILTIN_DICTIONARY_PACKS.map(p=>({id:p.id,name:p.name,enName:p.enName,description:p.description,enDescription:p.enDescription,defaultEnabled:p.defaultEnabled,count:p.entries.length}));
+  }
+
+  function compile(packIds,importedTerms){
+    const activeIds=new Set(Array.isArray(packIds)?packIds:BUILTIN_DICTIONARY_PACKS.filter(p=>p.defaultEnabled).map(p=>p.id));
+    const entries=[];
+    for(const pack of BUILTIN_DICTIONARY_PACKS)if(activeIds.has(pack.id))entries.push(...pack.entries);
+    if(importedTerms&&importedTerms.length)entries.push(...importedTerms);
+    return{matcher:createAhoCorasickMatcher(entries),count:entries.length,packIds:[...activeIds].sort()};
+  }
+
+  return{BUILTIN_DICTIONARY_PACKS,PLACEHOLDER_VALUES,MAX_IMPORTED_TERMS,MAX_TERM_LENGTH,MAX_IMPORTED_BYTES,hashToken,listPacks,parseImportedDictionary,createAhoCorasickMatcher,compile};
+}
+
 // Pure, local rules. Offsets always refer to original UTF-16 source text.
 function redactionRules(){
   const WINDOW=32768,OVERLAP=512,LIMIT=4096;
@@ -7794,15 +8153,17 @@ function redactionRules(){
     return{normalized,index};
   }
   const rules=[
-    {label:'个人姓名',trigger:/(?:我(?:名)?叫|我的名字是|你可以叫我|(?:姓名|名字|联系人(?:姓名)?)[ \t]*(?:是|为|[:：])|\bmy name is[ \t]+|\bcontact name[ \t]*[:=][ \t]*)/giu,kind:'name',owned:/我|my name/i},
+    {label:'个人姓名',trigger:/(?:我(?:名)?叫|我的名字是|你可以叫我|(?:姓名|真实姓名|名字|联系人(?:姓名)?|收件人(?:姓名)?|收货人(?:姓名)?|寄件人|户主(?:姓名)?|开户人|持卡人(?:姓名)?|法定代表人|投保人|被保险人)[ \t]*(?:是|为|[:：])|\bmy name is[ \t]+|\b(?:contact|recipient|cardholder|full)[ _-]?name[ \t]*[:=][ \t]*)/giu,kind:'name',owned:/我|真实姓名|收件|收货|寄件|户主|开户人|持卡人|法定代表人|投保|被保险|\bmy name|\brecipient|\bcardholder/i},
     {label:'个人姓名',trigger:/(?:(?:我的)?导师是|\bmy supervisor is[ \t]+)/giu,kind:'supervisor',owned:/我的|\bmy /i},
-    {label:'详细地址',trigger:/(?:我住在|我的住址(?:是|为)|收货地址[ \t]*(?:是|为|[:：])?[ \t]*|地址[ \t]*[:：]|寄到|\bmy address is[ \t]+|\bsend it to[ \t]+)/giu,kind:'address',owned:/我|my|收货|寄到|send/i},
-    {label:'学校或单位',trigger:/(?:我在|目前就读于|我就读于|我的(?:公司|学校)(?:是|为)|(?:公司|学校)[ \t]*[:：][ \t]*|\bI (?:work|study) at[ \t]+|\bmy (?:company|school) is[ \t]+)/giu,kind:'organization',owned:/我|目前就读于|\bI |\bmy /i},
-    {label:'社交账号',trigger:/(?:(?:我的[ \t]*)?(?:微信|QQ|Twitter|推特|社交账号)[ \t]*(?:号|账号)?[ \t]*(?:是|为|[:：])[ \t]*|\bmy (?:wechat|twitter|social handle) is[ \t]+)/giu,kind:'social',owned:/我的|\bmy /i},
+    {label:'详细地址',trigger:/(?:我住在|我的住址(?:是|为)|(?:收货|邮寄|寄送|家庭|户籍|现居|居住|通讯|办公)?地址[ \t]*(?:是|为|[:：])?[ \t]*|寄到|\bmy address is[ \t]+|\bsend it to[ \t]+|\b(?:shipping|mailing|home|billing)[ _-]?address[ \t]*[:=][ \t]*)/giu,kind:'address',owned:/我|my|收货|邮寄|寄送|寄到|send|shipping|mailing|home|billing/i},
+    {label:'学校或单位',trigger:/(?:我在|目前就读于|我就读于|我的(?:公司|学校|单位)(?:是|为)|(?:公司|学校|单位)[ \t]*[:：][ \t]*|\bI (?:work|study) at[ \t]+|\bmy (?:company|school) is[ \t]+)/giu,kind:'organization',owned:/我|目前就读于|\bI |\bmy /i},
+    {label:'社交账号',trigger:/(?:(?:我的[ \t]*)?(?:微信|QQ|Twitter|推特|社交账号|钉钉|飞书)[ \t]*(?:号|账号)?[ \t]*(?:是|为|[:：])[ \t]*|\bmy (?:wechat|twitter|social handle) is[ \t]+)/giu,kind:'social',owned:/我的|\bmy /i},
     {label:'凭据或令牌',trigger:/(?:登录(?:用的)?(?:密码|口令)(?:是|为|[:：])|临时口令(?:是|为|[:：])|\b(?:my )?(?:login password|temporary passphrase) is[ \t]+)/giu,kind:'secret',owned:/./},
     {label:'联系方式',trigger:/(?:联系我[ \t]*(?:用|请拨打|[:：])|\breach me at[ \t]+|\bcontact me at[ \t]+)/giu,kind:'contact',owned:/./}
   ];
   const excluded=/(?:叫什么|怎么|如何|哪里|什么|是否|例如|示例|假设|教学|变量|函数|研究|学习|\b(?:what|where|how|example|suppose|variable|function|tutorial)\b)/i;
+  const titleNameRe=/(?:^|[^\p{Script=Han}]|[请找问给跟对向和与让叫在是从由])([赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜戚谢邹喻柏水窦章云苏潘葛奚范彭郎鲁韦昌马苗凤花方俞任袁柳鲍史唐费廉岑薛雷贺倪汤滕殷罗毕郝邬安常乐于时傅皮卞齐康伍余元卜顾孟平黄和穆萧尹姚邵湛汪祁毛禹狄米贝明臧计伏成戴谈宋茅庞熊纪舒屈项祝董梁杜阮蓝闵席季麻强贾路娄危江童颜郭梅盛林刁钟徐邱骆高夏蔡田樊胡凌霍虞万支柯昝管卢莫经房裘缪干解应宗丁宣邓郁单杭洪包诸左石崔吉钮龚程嵇邢滑裴陆荣翁荀羊於惠甄曲家封芮羿储靳汲邴糜松井段富巫乌焦巴弓牧隗山谷车侯宓蓬全郗班仰秋仲伊宫宁仇栾暴甘钭厉戎祖武符刘景詹束龙叶幸司韶郜黎蓟薄印宿白怀蒲邰从鄂索咸籍赖卓蔺屠蒙池乔阴郁胥能苍双闻莘党翟谭贡劳逄姬申扶堵冉宰郦雍郤璩桑桂濮牛寿通边扈燕冀郏浦尚农温别庄晏柴瞿阎充慕连茹习宦艾鱼容向古易慎戈廖庾终暨居衡步都耿满弘匡国文寇广禄阙东欧殳沃利蔚越夔隆师巩厍聂晁勾敖融冷訾辛阚那简饶空曾毋沙乜养鞠须丰巢关蒯相查后荆红游竺权逯盖益桓公][\p{Script=Han}]{0,2})(?=先生|女士|小姐|同学|老师|教授|医生|医师|律师)/gu;
+  const commonTitleNotName=/^(?:这位|那位|一位|某位|各位|老|小|大|好|新|前|本|贵|我|你|他|她|我们|你们|他们|她们|大家|各位|什么|怎么|如果|因为|所以|但是|或者)/;
   function contextSpans(text,emit){
     for(const rule of rules){rule.trigger.lastIndex=0;for(const match of text.matchAll(rule.trigger)){
       const from=match.index+match[0].length+(text.slice(match.index+match[0].length).match(/^[ \t]*/)?.[0].length||0),tail=text.slice(from,from+160),prefix=text.slice(Math.max(0,match.index-160),match.index).split(/[\n。！？!?]/).pop();
@@ -7810,8 +8171,8 @@ function redactionRules(){
       let value=null;
       if(rule.kind==='name')value=tail.match(/^(?:[\p{Script=Han}]{2,4}(?=$|[\s，。！？,.;!?])|[A-Z][a-z]{1,29}(?: [A-Z][a-z]{1,29}){0,2}(?=$|[\s,.;!?]))/u)?.[0];
       if(rule.kind==='supervisor')value=tail.match(/^(?:[\p{Script=Han}]{2,4}?(?=教授|老师|[\s，。！？,.;!?]|$)|[A-Z][a-z]{1,29}(?: [A-Z][a-z]{1,29}){0,2}(?=$|[\s,.;!?]))/u)?.[0];
-      if(rule.kind==='address'){value=tail.match(/^[^\n。！？!?,，;；]{3,120}/u)?.[0];if(value&&!/(?:[路街巷号楼室]|\b\d+\s+[\w .-]+\b(?:street|road|avenue|lane|st|rd)\b)/i.test(value))value=null;}
-      if(rule.kind==='organization')value=tail.match(/^(?:[\p{Script=Han}\w·（）() -]{2,60}?(?:公司|集团|实验室|大学|学院|中学|小学)|[A-Z][\w &.-]{1,70}?\b(?:University|College|School|Labs|Inc|Ltd|Company)\b)/u)?.[0];
+      if(rule.kind==='address'){value=tail.match(/^[^\n。！？!?,，;；]{3,140}/u)?.[0];if(value&&!/(?:[路街巷弄里村镇乡号楼栋幢座室层组]|\bP\.?O\.?\s*Box\s+\d+\b|\b\d+\s+[\w .'-]+\b(?:street|road|avenue|boulevard|lane|drive|court|way|place|parkway|st|rd|ave|blvd|ln|dr|ct|pl)\b)/i.test(value))value=null;}
+      if(rule.kind==='organization')value=tail.match(/^(?:[\p{Script=Han}\w·（）() -]{2,60}?(?:公司|集团|实验室|大学|学院|中学|小学|医院|研究院|研究所)|[A-Z][\w &.-]{1,70}?\b(?:University|College|School|Institute|Hospital|Labs|Inc|Ltd|Corp|Company)\b)/u)?.[0];
       if(rule.kind==='social'){value=tail.match(/^@?[A-Za-z0-9_][A-Za-z0-9_.-]{4,31}(?![A-Za-z0-9_.-])/)?.[0]?.replace(/[.-]+$/,'');if(value&&/^(?:short|private|unknown|hidden|none|微信|账号)$/i.test(value))value=null;}
       if(rule.kind==='contact')value=tail.match(/^(?:\+\d{1,3}[ .-])?\d(?:[ .-]?\d){7,13}(?!\d)/)?.[0];
       if(rule.kind==='secret')value=tail.match(/^(?:"([^"\r\n]{1,128})"|'([^'\r\n]{1,128})'|([^\s，。！？,;!?]{1,128}))/)?.[0];
@@ -7819,6 +8180,11 @@ function redactionRules(){
       if(value&&rule.kind==='organization'&&/^(?:某某|一家|一所|某个|这家|这所|那家|那所|some |a |the )/i.test(value))value=null;
       if(value){const trimmed=value.trimEnd();emit({anchor:match.index,start:from,end:from+trimmed.length,label:rule.label,evidence:rule.owned.test(match[0])?'definite':'candidate',method:'context',reason:'语境句式与类别结构匹配'});}
     }}
+    for(const m of text.matchAll(titleNameRe)){
+      const cand=m[1],start=m.index+m[0].length-cand.length;
+      if(!cand||cand.length>3||commonTitleNotName.test(cand))continue;
+      emit({anchor:start,start,end:start+cand.length,label:'个人姓名',evidence:'candidate',method:'context',reason:'姓氏与称谓特征匹配'});
+    }
     // Explicitly obfuscated email syntax, not arbitrary substitutions in prose.
     for(const match of text.matchAll(/[A-Z0-9._%+-]{1,64}[ \t]*(?:\[at\]|\(at\)|＠)[ \t]*[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?(?:[ \t]*(?:\[dot\]|\(dot\)|[.．])[ \t]*[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?)+/gi))emit({start:match.index,end:match.index+match[0].length,label:'邮箱',evidence:'definite',method:'format',reason:'邮箱混淆写法'});
     for(const match of text.matchAll(/(?<![\d０-９])(?:[+＋]?[８8][６6][ .-]?)?[１1][ \t.\-\u200b-\u200d]?[３-９3-9](?:[ \t.\-\u200b-\u200d]?[０-９0-9]){9}(?![\d０-９])/gu)){const normalized=match[0].normalize('NFKC');if(/[０-９\s.\-\u200b-\u200d]/u.test(match[0])&&/^(?:\+?86[ .-]?)?1[ \t.\-\u200b-\u200d]?[3-9](?:[ \t.\-\u200b-\u200d]?\d){9}$/.test(normalized))emit({start:match.index,end:match.index+match[0].length,label:'手机号',evidence:'definite',method:'format',reason:'号码结构与变体匹配'});}
@@ -7893,77 +8259,147 @@ const escAttr=s=>esc(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const fmtDate=iso=>iso?new Date(iso).toLocaleDateString(currentLang==='en'?'en-US':'zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
 const fmtTime=iso=>iso?new Date(iso).toLocaleTimeString(currentLang==='en'?'en-US':'zh-CN',{hour:'2-digit',minute:'2-digit'}):'';
 // Match the original text once; replacements are never scanned as new secrets.
-const REDACTION_RULE_VERSION=3;
+const REDACTION_RULE_VERSION=4;
+const dictCore=typeof redactionDictionaryCore==='function'?redactionDictionaryCore():null;
+let cachedDictSig='',cachedDictCompiled=null;
 const contextRules=redactionRules();
+const isLuhnValid=value=>{const digits=String(value).replace(/\D/g,'');if(digits.length<12||/^(\d)\1+$/.test(digits))return false;let sum=0;for(let i=digits.length-1,even=false;i>=0;i--,even=!even){let n=+digits[i];if(even&&(n*=2)>9)n-=9;sum+=n;}return sum%10===0;};
+const isCnId18Valid=value=>{const w=[7,9,10,5,8,4,2,1,6,3,7,9,10,5,8,4,2],c='10X98765432';let sum=0;for(let i=0;i<17;i++)sum+=Number(value[i])*w[i];return c[sum%11]===value[17].toUpperCase();};
+const isUsccValid=value=>{const chars='0123456789ABCDEFGHJKLMNPQRTUWXY',w=[1,3,9,27,19,26,16,17,20,29,25,13,8,24,10,30,28];let sum=0;for(let i=0;i<17;i++){const idx=chars.indexOf(value[i]);if(idx<0)return false;sum+=idx*w[i];}const check=chars[(31-sum%31)%31];return check===value[17];};
+const isIbanValid=value=>{const s=value.replace(/[\s-]+/g,'');if(s.length<15||s.length>34)return false;const rearranged=s.slice(4)+s.slice(0,4);let rem=0;for(let i=0;i<rearranged.length;i++){const code=rearranged.charCodeAt(i);const chunk=code>=65&&code<=90?String(code-55):rearranged[i];for(let j=0;j<chunk.length;j++)rem=(rem*10+Number(chunk[j]))%97;}return rem===1;};
+const isHkidValid=value=>{const m=value.match(/^([A-Z]{1,2})(\d{6})\(([0-9A])\)$/);if(!m)return false;const letters=m[1],digits=m[2],check=m[3]==='A'?10:Number(m[3]);let sum=letters.length===1?36*9+(letters.charCodeAt(0)-55)*8:(letters.charCodeAt(0)-55)*9+(letters.charCodeAt(1)-55)*8;for(let i=0;i<6;i++)sum+=Number(digits[i])*(7-i);return(11-sum%11)%11===check;};
+const isTwIdValid=value=>{const map={A:10,B:11,C:12,D:13,E:14,F:15,G:16,H:17,I:34,J:18,K:19,L:20,M:21,N:22,O:35,P:23,Q:24,R:25,S:26,T:27,U:28,V:29,W:32,X:30,Y:31,Z:33};const code=map[value[0]];if(!code)return false;let sum=Math.floor(code/10)+(code%10)*9;for(let i=1;i<=8;i++)sum+=Number(value[i])*(9-i);sum+=Number(value[9]);return sum%10===0;};
+const isVinValid=value=>{if(!/[A-Z]/.test(value)||!/\d/.test(value)||/^(\w)\1+$/.test(value))return false;const tr={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9};const w=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];let sum=0;for(let i=0;i<17;i++){const ch=value[i],v=ch>='0'&&ch<='9'?Number(ch):tr[ch];if(v===undefined)return false;sum+=v*w[i];}const r=sum%11;return(r===10?'X':String(r))===value[8];};
+const isIpv6Valid=value=>{const stripped=value.replace(/^\[|\](?::\d+)?$|\/\d+$/g,'');const parts=stripped.split(':');return stripped.includes('::')?!stripped.includes(':::')&&stripped.indexOf('::')===stripped.lastIndexOf('::')&&parts.filter(Boolean).length<8:parts.length===8&&parts.every(Boolean);};
 const SENSITIVE_PATTERNS=[
   ['内嵌二进制',/data:(?:image|audio|video|application)\/[\w.+-]+;base64,[A-Za-z0-9+/]+={0,2}/gi],
   ['私钥',/-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----|$)/g],
-  ['API 密钥',/\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|npm_[A-Za-z0-9]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,})\b/g],
-  ['认证凭据',/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+\/-]+=*/gi],
+  ['API 密钥',/\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|npm_[A-Za-z0-9]{20,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}|hf_[A-Za-z0-9]{20,}|r8_[A-Za-z0-9]{20,}|gsk_[A-Za-z0-9]{20,}|csk-[A-Za-z0-9]{20,}|fw_[A-Za-z0-9]{20,}|lin_api_[A-Za-z0-9]{20,}|pypi-[A-Za-z0-9_-]{20,}|sbp_[A-Za-z0-9]{20,}|dckr_pat_[A-Za-z0-9_-]{16,}|nvapi-[A-Za-z0-9_-]{20,}|pplx-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|dop_v1_[a-f0-9]{20,}|shp(?:at|ca|pa|ss)_[a-f0-9]{20,}|whsec_[A-Za-z0-9]{20,}|re_[A-Za-z0-9_]{20,}|phc_[A-Za-z0-9]{20,}|sq0[a-z]{3}-[A-Za-z0-9_-]{20,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|(?:pk|sk)\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,})\b/g],
+  ['认证凭据',/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+\/-]+=*|AccountKey=[A-Za-z0-9+/=]{20,}|SharedAccessSignature=[^\s"'<>]+/gi],
   ['JWT 令牌',/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g],
   ['Webhook 令牌',/https:\/\/(?:hooks\.slack\.com\/services\/[^\s"'<>]+|(?:discord\.com|discordapp\.com)\/api\/webhooks\/[^\s"'<>]+|api\.telegram\.org\/bot\d+:[A-Za-z0-9_-]+)/gi],
   ['邮箱',/(?<![\w.+%-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?![\w.-])/gi],
   ['手机号',/(?<!\d)(?:\+?86[- .]?)?1[3-9](?:[- .]?\d){9}(?!\d)/g],
   ['手机号',/(?<![\w\d])\+[1-9]\d{0,2}(?:[ .()-]?\d){7,12}(?!\d)/g],
+  ['身份证件',/(?<!\d)\d{6}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[0-9X](?!\d)/gi,isCnId18Valid],
+  ['身份证件',/(?:身份证(?:号|号码)?|id[_ ]?(?:card|number))\s*[:=：]?\s*[1-9]\d{5}\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}(?!\d)/gi],
+  ['身份证件',/(?<![A-Za-z0-9])[A-Z]{1,2}\d{6}\([0-9A]\)/g,isHkidValid],
+  ['身份证件',/(?<![A-Za-z0-9])[A-Z][12]\d{8}(?![A-Za-z0-9])/g,isTwIdValid],
+  ['身份证件',/(?<!\d)(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?!\d)/g],
+  ['护照号',/(?:护照(?:号|号码)?|passport(?:\s*(?:no|number|#))?)\s*[:=：]?\s*[A-Z0-9]{8,9}(?![A-Z0-9])/gi],
+  ['港澳台通行证',/(?:回乡证|台胞证|港澳通行证|来往(?:内地|大陆)通行证)\s*[:=：]?\s*[A-Z0-9]{8,11}(?![A-Z0-9])/gi],
+  ['港澳台通行证',/(?<![A-Za-z0-9])[HM]\d{8}(?:\d{2})?(?![A-Za-z0-9])/g],
+  ['统一社会信用代码',/(?<![A-Za-z0-9])[159Y][1239]\d{6}[0-9A-HJ-NPQRTUWXY]{10}(?![A-Za-z0-9])/g,isUsccValid],
+  ['银行卡号',/(?<!\d)(?:4(?:[ -]?\d){12}(?:(?:[ -]?\d){3})?|5[1-5](?:[ -]?\d){14}|2(?:2[2-9]\d|[3-6]\d{2}|7[01]\d|720)(?:[ -]?\d){12}|62(?:[ -]?\d){14,17}|3[47](?:[ -]?\d){13}|6(?:011|5\d{2})(?:[ -]?\d){12})(?!\d)/g,isLuhnValid],
+  ['国际银行账号',/(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]){11,28}(?![A-Za-z0-9])/g,isIbanValid],
+  ['银行卡安全码',/(?:\b(?:cvv2?|cvc2?|cid)\b|安全码|卡片验证码)\s*[:=：]?\s*\d{3,4}(?!\d)/gi],
+  ['银行卡有效期',/(?:有效期(?:至)?|\bexp(?:iry|iration)?(?:\s*date)?|\bvalid\s*thru)\s*[:=：]?\s*(?:0[1-9]|1[0-2])\s*[\/\-]\s*(?:\d{2}|\d{4})(?!\d)/gi],
+  ['车架号',/(?<![A-Za-z0-9])[A-HJ-NPR-Z0-9]{17}(?![A-Za-z0-9])/g,isVinValid],
+  ['车牌号',/[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-Z](?:·?[A-Z0-9]{5}|·?[DF][A-Z0-9]{5}|·?[A-Z0-9]{4}[挂学警港澳])/g],
+  ['设备标识',/(?<![\w:])(?:[\da-f]{2}[:-]){5}[\da-f]{2}(?![\w:])/gi,v=>!/^(?:00[:-]){5}00$|^(?:ff[:-]){5}ff$/i.test(v)],
+  ['设备标识',/(?<![\w.])(?:[\da-f]{4}\.){2}[\da-f]{4}(?![\w.])/gi,v=>/[a-f]/i.test(v)&&!/^0{4}\.0{4}\.0{4}$/.test(v)],
+  ['设备标识',/(?:IMEI|设备串号)\s*[:=：]?\s*\d{15}(?!\d)/gi,isLuhnValid],
+  ['设备标识',/(?:ICCID)\s*[:=：]?\s*89\d{17,18}(?!\d)/gi],
+  ['设备标识',/(?<!\d)89\d{17,18}(?!\d)/g,isLuhnValid],
+  ['学生证号',/(?:学号|学生证(?:号|号码)?|一卡通(?:号|卡号)?|准考证号|\bstudent[ _-]?(?:id|no|number))\s*[:=：]?\s*[A-Z0-9-]{6,20}(?![A-Z0-9-])/gi],
+  ['工号',/(?:工号|员工(?:号|编号)|职工号|\bemp(?:loyee)?[ _-]?(?:id|no|number))\s*[:=：]?\s*[A-Z0-9-]{4,18}(?![A-Z0-9-])/gi],
+  ['邮政编码',/(?:邮编|邮政编码|\b(?:zip(?:[ _-]?code)?|postal[ _-]?code))\s*[:=：]?\s*(?:[0-8]\d{5}(?!\d)|\d{5}(?:-\d{4})?(?!\d)|[A-Z]\d[A-Z][ -]?\d[A-Z]\d(?![A-Z0-9]))/gi],
+  ['性别',/(?:性别|\b(?:gender|sex))\s*[:=：]\s*(?:男(?:性)?|女(?:性)?|其他|未知|保密|non-binary|prefer not to say|female|male|[MF](?![A-Za-z0-9]))/gi],
   ['本地路径',/(?:\b[A-Z]:[\\/]|\\\\[A-Za-z0-9_.-]+\\|file:\/\/)[^\s"'<>]+|(?<![\w:/])\/(?:Users|home|mnt|tmp|var|opt|srv|etc|root|workspace|workspaces|data)\/[^\s"'<>]+/gi]
 ];
 const STRICT_SENSITIVE_PATTERNS=[
   ['身份证件',/(?<!\d)\d{6}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[0-9X](?!\d)/gi],
   ['银行卡号',/(?:卡号|银行卡|借记卡|信用卡|card(?:\s*(?:no|number))?)\s*[：:=]?\s*(?:\d[ -]?){13,19}(?!\d)/gi],
-  ['网络地址',/(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w.])/g],
-  ['网络地址',/(?<![\w:])(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4}(?![\w:])/gi,value=>{const parts=value.split(':');return value.includes('::')?!value.includes(':::')&&value.indexOf('::')===value.lastIndexOf('::')&&parts.filter(Boolean).length<8:parts.length===8&&parts.every(Boolean);}],
+  ['网络地址',/(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\/(?:3[0-2]|[12]?\d)|:(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?(?![\w.])/g],
+  ['网络地址',/(?:\[(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4}\](?::(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?|(?<![\w:])(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4}(?:\/(?:12[0-8]|1[01]\d|[1-9]?\d))?(?![\w:]))/gi,isIpv6Valid],
+  ['网络地址',/(?<![\w.-])(?:localhost|[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*):(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{1,3})\b(?![:\d])/g],
+  ['网络端口',/(?:(?:监听|服务|开放|ssh|http|https|mysql|redis|代理|目标|源|转发|绑定)?端口(?:号)?|\b(?:listen(?:ing)?(?:[ _-]?on)?|targetPort|containerPort|hostPort|port)\b|\s--?p(?:ort)?)\s*[:=：\s]\s*(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3})(?::(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?(?!\d)/gi],
   ['设备标识',/(?<![\w:])(?:[\da-f]{2}[:-]){5}[\da-f]{2}(?![\w:])/gi],
   ['银行卡号',/(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g,value=>{const digits=value.replace(/\D/g,'');if(/^(\d)\1+$/.test(digits))return false;let sum=0;for(let i=digits.length-1,even=false;i>=0;i--,even=!even){let n=+digits[i];if(even&&(n*=2)>9)n-=9;sum+=n;}return sum%10===0;}],
   ['车牌号',/[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-Z][·A-Z0-9][A-Z0-9]{4,5}/g],
   ['社交账号',/https?:\/\/(?:www\.)?(?:weibo\.com|twitter\.com|x\.com|facebook\.com|instagram\.com|tiktok\.com|douyin\.com|bilibili\.com|zhihu\.com|linkedin\.com|github\.com|reddit\.com|t\.me|discord\.gg|youtube\.com)\/[^\s<>"'）)\]}]+/gi],
-  ['详细地址',/(?:[\u4e00-\u9fff]{2,20}(?:省|自治区|市|区|县)){1,3}[\u4e00-\u9fff0-9-]{2,80}(?:街道|路|街|巷|小区|村|镇|乡|号|栋|幢|楼|单元|室)/g],
-  ['详细地址',/[\u4e00-\u9fff]{2,40}(?:路|街|巷|小区|大道)\d{1,4}号(?:\d{1,3}(?:栋|幢|楼|单元|室))?/g],
-  ['链接',/(?:https?:\/\/|www\.)[^\s<>"'）)\]}]+|\b(?:[A-Za-z0-9-]+\.)+(?:com|net|org|cn|io|dev|app|ai|edu|gov|co|me)(?:\/[^\s<>"'）)\]}]*)?/gi]
+  ['详细地址',/(?:[\u4e00-\u9fff]{2,20}(?:省|自治区|市|区|县|旗)){1,3}[\u4e00-\u9fffA-Za-z0-9-]{2,80}(?:街道|镇|乡|大道|路|街|巷|弄|胡同|里|村|社区|小区|花园|大厦|广场|园区|工业园|写字楼|号楼|栋|幢|座|单元|层|室|房|组)/g],
+  ['详细地址',/[\u4e00-\u9fff]{2,40}(?:大道|路|街|巷|弄|胡同|小区|村)\d{1,5}(?:-\d{1,4})?[号弄](?:\d{1,3}(?:栋|幢|座|号楼|单元|层|室))*/g],
+  ['详细地址',/\bP\.?O\.?\s*Box\s+\d{1,8}\b|\b\d{1,6}\s+[A-Za-z0-9 .'-]{2,45}\b(?:Street|St|Road|Rd|Avenue|Ave|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Parkway|Pkwy)\b(?:\s*(?:Suite|Ste|Apt|Unit|#)\s*[A-Za-z0-9-]+)?/gi],
+  ['链接',/(?:(?:https?|wss?|ftps?|grpcs?|ssh|sftp|tcp|udp|s3|redis|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|amqp):\/\/|www\.)[^\s<>"'）)\]}]+|\b(?:[A-Za-z0-9-]+\.)+(?:com|net|org|cn|io|dev|app|ai|edu|gov|co|me|xyz|top|cloud|tech|vip|club|info|biz|cc|tv|uk|jp|de|fr|au|ca|sg|hk|tw|kr|ru|nl|se|ch|in|br|pro|site|online|store|shop|work|live|wiki|link|ltd|group|team|zone|space|center)(?::\d{1,5})?(?:\/[^\s<>"'）)\]}]*)?/gi]
 ];
-const SECRET_KEY=/^(?:password|passwd|pwd|passphrase|secret|client[_ -]?secret|api[_ -]?key|access[_ -]?key|private[_ -]?key|access[_ -]?token|refresh[_ -]?token|auth[_ -]?token|id[_ -]?token|token|authorization|proxy[_ -]?authorization|cookie|set[_ -]?cookie|x[_ -]?api[_ -]?key|aws[_ -]?secret[_ -]?access[_ -]?key|db[_ -]?password|密码|口令|密钥)$/i;
+const SECRET_KEY=/^(?:password|passwd|pwd|passphrase|secret|client[_ -]?secret|api[_ -]?key|access[_ -]?key|private[_ -]?key|access[_ -]?token|refresh[_ -]?token|auth[_ -]?token|id[_ -]?token|token|authorization|proxy[_ -]?authorization|cookie|set[_ -]?cookie|x[_ -]?api[_ -]?key|aws[_ -]?secret[_ -]?access[_ -]?key|db[_ -]?password|signing[_ -]?key|encryption[_ -]?key|master[_ -]?key|webhook[_ -]?secret|database[_ -]?url|redis[_ -]?url|密码|口令|密钥)$/i;
 const IDENTIFIER_KEY=/^(?:device[_ -]?id|user[_ -]?id|visitor[_ -]?id|session[_ -]?id|storage[_ -]?key|fingerprint|did)$/i;
-const CONTEXT_SECRET_RE=/((?:(?:cohere)[ \t]+(?:api[ \t]+)?key|device[_ -]?id|user[_ -]?id|visitor[_ -]?id|fingerprint|session[_ -]?id|storage[_ -]?key|access[_ -]?token|refresh[_ -]?token|auth[_ -]?token|id[_ -]?token|client[_ -]?secret|api[_ -]?key|access[_ -]?key|private[_ -]?key|aws[_ -]?secret[_ -]?access[_ -]?key|db[_ -]?password|password|passwd|pwd|passphrase|token|secret|did|密码|口令|密钥)\s*["']?\s*[:=：]\s*)(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s,"'，。；;<>\]}]+))/gi;
+const CONTEXT_SECRET_RE=/((?:(?:cohere)[ \t]+(?:api[ \t]+)?key|device[_ -]?id|user[_ -]?id|visitor[_ -]?id|fingerprint|session[_ -]?id|storage[_ -]?key|access[_ -]?token|refresh[_ -]?token|auth[_ -]?token|id[_ -]?token|client[_ -]?secret|api[_ -]?key|access[_ -]?key|private[_ -]?key|aws[_ -]?secret[_ -]?access[_ -]?key|db[_ -]?password|signing[_ -]?key|encryption[_ -]?key|master[_ -]?key|webhook[_ -]?secret|password|passwd|pwd|passphrase|token|secret|did|密码|口令|密钥)\s*["']?\s*[:=：]\s*)(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s,"'，。；;<>\]}]+))/gi;
 const QUERY_SECRET_RE=/([?&#](?:token|access_token|refresh_token|id_token|auth|authorization|api[_-]?key|key|sid|session|device_id|did|t|sig|signature|x-amz-signature|x-amz-credential|x-amz-security-token|x-goog-signature|x-goog-credential)=)([^\s&#"'<>）)\]}]+)/gi;
-const STRICT_CONTEXT_RE=/((?:姓名|名字|联系人|老师|教师|教授|班主任|校长|学校|学院|大学|中学|小学|幼儿园|公司|单位|部门|微信|wechat|qq|微博|抖音|uid|用户[_ -]?id|account[_ -]?id|open[_ -]?id|social[_ -]?id|身份证(?:号)?|护照(?:号)?|passport(?:[ \t]+(?:no|number))?|ssn|住址|地址|家庭住址|工作地址|full[_ -]?name|phone|telephone|mobile|address)\s*[：:=]\s*["']?)([^\s,"'，。；;]{2,80})/gi;
+const STRICT_CONTEXT_RE=/((?:真实姓名|姓名|名字|联系人|收件人|收货人|寄件人|持卡人|开户人|法人|法定代表人|户主|老师|教师|教授|班主任|校长|学生|家长|监护人|患者|学校|学院|大学|中学|小学|幼儿园|公司|单位|部门|微信|wechat|qq|微博|抖音|uid|用户[_ -]?id|account[_ -]?id|open[_ -]?id|social[_ -]?id|身份证(?:号)?|护照(?:号)?|passport(?:[ \t]+(?:no|number))?|ssn|学号|学生证号|工号|邮编|邮政编码|性别|gender|sex|住址|地址|家庭住址|工作地址|full[_ -]?name|recipient|cardholder|patient|student[_ -]?id|employee[_ -]?id|zip(?:[ _-]?code)?|postal[ _-]?code|phone|telephone|mobile|address)\s*[：:=]\s*["']?)([^\s,"'，。；;]{1,80})/gi;
 const REDACTION_METADATA=new Set(['tool_input','input','metadata','file_path','path','claudeCodeTelemetry','antigravityTelemetry','geminiCliTelemetry','kimiCliTelemetry','TargetFile','AbsolutePath','Cwd','DirectoryPath','SearchDirectory']);
 const REDACTION_PATH_KEYS=new Set('conversation name title summary chat_messages content text thinking subject description prompt injection_source summaries attachments files file_name filename file_type file_size media_type url uri data value metadata tool_input input path file_path filePath TargetFile AbsolutePath Cwd workDir planArtifact kimiPlan CommandLine account uuid parent_message_uuid sender type structured_content display_content output created_at updated_at start_timestamp stop_timestamp tool_use_id id model thinking_hidden truncated signature _design _sourcePackage'.split(' '));
+function shannonEntropy(str){
+  const freq=Object.create(null);
+  for(let i=0;i<str.length;i++){const c=str[i];freq[c]=(freq[c]||0)+1;}
+  let h=0,len=str.length;
+  for(const k in freq){const p=freq[k]/len;h-=p*Math.log2(p);}
+  return h;
+}
+function compileDictionaryCached(dictionaryPacks,importedTerms){
+  if(!dictCore)return null;
+  const sig=JSON.stringify([dictionaryPacks,importedTerms.length,importedTerms.slice(0,5),importedTerms.slice(-3)]);
+  if(cachedDictSig===sig&&cachedDictCompiled)return cachedDictCompiled;
+  cachedDictCompiled=dictCore.compile(dictionaryPacks,importedTerms);
+  cachedDictSig=sig;
+  return cachedDictCompiled;
+}
 function redactionOptions(options={}){
   const terms=Array.isArray(options.customTerms)?options.customTerms:String(options.customTerms||'').split(/\r?\n/);
   const customTerms=[...new Set(terms.filter(s=>typeof s==='string').map(s=>s.trim()).filter(Boolean))];
   if(customTerms.length>100||customTerms.some(s=>s.length>256)||customTerms.join('\n').length>8192)throw new Error('Custom redaction terms exceed the limit (100 terms, 256 characters each, 8192 total).');
-  return{customTerms,includeContextCandidates:options.includeContextCandidates===true,customSimilarity:options.customSimilarity===true};
+  const defaultPacks=dictCore?dictCore.listPacks().filter(p=>p.defaultEnabled).map(p=>p.id):[];
+  const dictionaryPacks=Array.isArray(options.dictionaryPacks)?[...new Set(options.dictionaryPacks.filter(s=>typeof s==='string'))].sort():defaultPacks.sort();
+  const importedTerms=dictCore&&options.importedTerms?dictCore.parseImportedDictionary(options.importedTerms):[];
+  const allowHashes=Array.isArray(options.allowHashes)?[...new Set(options.allowHashes.filter(s=>typeof s==='string'))].slice(0,2000):[];
+  return{customTerms,includeContextCandidates:options.includeContextCandidates===true,customSimilarity:options.customSimilarity===true,dictionaryPacks,importedTerms,allowHashes,entropyDetection:options.entropyDetection===true};
 }
-function redactionState(options){const normalized=redactionOptions(options);return{stats:{},matches:[],total:0,pseudonyms:new Map(),candidateTotal:0,candidateStats:{},complete:true,compiled:normalized.customSimilarity?contextRules.compile(normalized.customTerms):null,...normalized};}
+function redactionState(options){
+  const normalized=redactionOptions(options);
+  return{stats:{},matches:[],total:0,pseudonyms:new Map(),candidateTotal:0,candidateStats:{},complete:true,compiled:normalized.customSimilarity?contextRules.compile(normalized.customTerms):null,dictCompiled:compileDictionaryCached(normalized.dictionaryPacks,normalized.importedTerms),allowHashSet:new Set(normalized.allowHashes),...normalized};
+}
 function redactionToken(label,value,style,state){
   if(style==='scp')return label==='metadata'?(currentLang==='en'?'[DATA EXPUNGED]':'[数据删除]'):'█'.repeat(Math.max(6,Math.min(24,String(value||'').length)));
   if(style==='pseudonym'&&label!=='metadata'){if(!state.pseudonyms.has(value))state.pseudonyms.set(value,'[ID_'+(state.pseudonyms.size+1)+']');return state.pseudonyms.get(value);}
   return '[REDACTED:'+label+']';
 }
-function addRedactionFinding(state,label,value,path,reason){state.stats[label]=(state.stats[label]||0)+1;state.total++;if(state.matches.length<100)state.matches.push({label,path:path||'conversation',preview:'█'.repeat(Math.max(4,Math.min(12,String(value).length)))+' ('+String(value).length+')',reason,evidence:'definite',method:'rule',applied:true});}
+function addRedactionFinding(state,label,value,path,reason){state.stats[label]=(state.stats[label]||0)+1;state.total++;if(state.matches.length<100)state.matches.push({label,path:path||'conversation',preview:'█'.repeat(Math.max(4,Math.min(12,String(value).length)))+' ('+String(value).length+')',reason,evidence:'definite',method:'rule',applied:true,allowKey:dictCore?dictCore.hashToken(value):''});}
 function* redactText(text,state,path,style,strict=false){
-  text=String(text??'');const spans=[];
-  const add=(start,end,label,reason)=>{if(end>start)spans.push({start,end,label,reason,evidence:'definite',method:'rule'});};
+  text=String(text??'');if(!text)return '';
+  const spans=[];
+  const add=(start,end,label,reason,method='rule')=>{if(end>start)spans.push({start,end,label,reason,evidence:'definite',method});};
   const scan=(re,callback)=>{re.lastIndex=0;for(const match of text.matchAll(re))callback(match);};
-  scan(CONTEXT_SECRET_RE,m=>{const value=m[2]??m[3]??m[4],start=m.index+m[1].length+(m[2]!==undefined||m[3]!==undefined?1:0),label=/device|fingerprint|\bdid\b/i.test(m[1])?'设备标识':/user|visitor/i.test(m[1])?'用户标识':/session|storage/i.test(m[1])?'会话标识':'凭据或令牌';add(start,start+value.length,label,'敏感字段名与值同时出现');});
-  scan(QUERY_SECRET_RE,m=>add(m.index+m[1].length,m.index+m[0].length,'URL 查询令牌','敏感查询参数'));
-  scan(/(https:\/\/claude\.ai\/export\/[A-Za-z0-9-]+\/download\/)([A-Za-z0-9-]+)/gi,m=>add(m.index+m[1].length,m.index+m[0].length,'下载令牌','官方导出下载令牌'));
-  scan(/\b[a-z][a-z0-9+.-]*:\/\/([^\s/@"'<>]+)@/gi,m=>{if(m[1].includes(':'))add(m.index+m[0].indexOf('://')+3,m.index+m[0].length-1,'连接凭据','连接地址中的用户名与密码');});
-  scan(/(["']?)\b(?:Authorization|Proxy-Authorization|Cookie|Set-Cookie|X-Api-Key)\s*:\s*([^\r\n]+)/gi,m=>{const value=m[2],start=m.index+m[0].length-value.length;let length=value.length;const quoted=m[1]&&(m.index===0||/[\s,(=]/.test(text[m.index-1]));if(quoted)for(let i=0;i<value.length;i++){if(value[i]==='\\'&&(value[i+1]===m[1]||value[i+1]==='\\')){i++;continue;}if(value[i]===m[1]){length=i;break;}}add(start,start+length,'认证凭据','认证头或 Cookie');});
+  const hasColon=text.indexOf(':')!==-1,hasEq=text.indexOf('=')!==-1,hasFullColon=text.indexOf('：')!==-1,hasAssign=hasColon||hasEq||hasFullColon;
+  if(hasAssign)scan(CONTEXT_SECRET_RE,m=>{const value=m[2]??m[3]??m[4],start=m.index+m[1].length+(m[2]!==undefined||m[3]!==undefined?1:0);if(dictCore&&dictCore.PLACEHOLDER_VALUES.has(value.trim().toLowerCase()))return;const label=/device|fingerprint|\bdid\b/i.test(m[1])?'设备标识':/user|visitor/i.test(m[1])?'用户标识':/session|storage/i.test(m[1])?'会话标识':'凭据或令牌';add(start,start+value.length,label,'敏感字段名与值同时出现');});
+  if(hasEq&&(text.indexOf('?')!==-1||text.indexOf('&')!==-1||text.indexOf('#')!==-1))scan(QUERY_SECRET_RE,m=>add(m.index+m[1].length,m.index+m[0].length,'URL 查询令牌','敏感查询参数'));
+  if(hasColon&&text.indexOf('://')!==-1){
+    scan(/(https:\/\/claude\.ai\/export\/[A-Za-z0-9-]+\/download\/)([A-Za-z0-9-]+)/gi,m=>add(m.index+m[1].length,m.index+m[0].length,'下载令牌','官方导出下载令牌'));
+    scan(/\b[a-z][a-z0-9+.-]*:\/\/([^\s/@"'<>]+)@/gi,m=>{if(m[1].includes(':'))add(m.index+m[0].indexOf('://')+3,m.index+m[0].length-1,'连接凭据','连接地址中的用户名与密码');});
+  }
+  if(hasColon)scan(/(["']?)\b(?:Authorization|Proxy-Authorization|Cookie|Set-Cookie|X-Api-Key)\s*:\s*([^\r\n]+)/gi,m=>{const value=m[2],start=m.index+m[0].length-value.length;let length=value.length;const quoted=m[1]&&(m.index===0||/[\s,(=]/.test(text[m.index-1]));if(quoted)for(let i=0;i<value.length;i++){if(value[i]==='\\'&&(value[i+1]===m[1]||value[i+1]==='\\')){i++;continue;}if(value[i]===m[1]){length=i;break;}}add(start,start+length,'认证凭据','认证头或 Cookie');});
   const connections=spans.filter(s=>s.label==='连接凭据').sort((a,b)=>a.start-b.start);let connectionIndex=0;
-  for(const [label,re,validate]of [...SENSITIVE_PATTERNS,...(strict?STRICT_SENSITIVE_PATTERNS:[])])scan(re,m=>{if(label==='邮箱'){while(connections[connectionIndex]?.end<=m.index)connectionIndex++;const connection=connections[connectionIndex];if(connection&&connection.start<m.index+m[0].length)return;}if(!validate||validate(m[0]))add(m.index,m.index+m[0].length,label,strict?'格式匹配；强力规则可能误伤':'敏感格式匹配');});
-  if(strict)scan(STRICT_CONTEXT_RE,m=>{const label=/老师|教师|教授|班主任|校长|姓名|名字|联系人|name/i.test(m[1])?'个人姓名':/学校|学院|大学|中学|小学|幼儿园|公司|单位|部门/i.test(m[1])?'学校或单位':/微信|wechat|qq|微博|抖音/i.test(m[1])?'社交账号':/phone|telephone|mobile/i.test(m[1])?'手机号':/uid|用户|account|open|social/i.test(m[1])?'用户标识':/地址|住址|address/i.test(m[1])?'详细地址':'身份证件';add(m.index+m[1].length,m.index+m[0].length,label,'宽泛隐私规则，可能误伤普通文本');});
+  const hasAt=text.indexOf('@')!==-1;
+  for(const [label,re,validate]of [...SENSITIVE_PATTERNS,...(strict?STRICT_SENSITIVE_PATTERNS:[])]){
+    if(label==='邮箱'&&!hasAt)continue;
+    scan(re,m=>{if(label==='邮箱'){while(connections[connectionIndex]?.end<=m.index)connectionIndex++;const connection=connections[connectionIndex];if(connection&&connection.start<m.index+m[0].length)return;}if(!validate||validate(m[0]))add(m.index,m.index+m[0].length,label,strict?'格式匹配；强力规则可能误伤':'敏感格式匹配');});
+  }
+  if(strict&&hasAssign)scan(STRICT_CONTEXT_RE,m=>{const label=/老师|教师|教授|班主任|校长|姓名|名字|联系人|收件人|收货人|寄件人|持卡人|开户人|法人|法定代表人|户主|学生|家长|监护人|患者|name|recipient|cardholder|patient/i.test(m[1])?'个人姓名':/学校|学院|大学|中学|小学|幼儿园|公司|单位|部门/i.test(m[1])?'学校或单位':/微信|wechat|qq|微博|抖音/i.test(m[1])?'社交账号':/phone|telephone|mobile/i.test(m[1])?'手机号':/uid|用户|account|open|social/i.test(m[1])?'用户标识':/地址|住址|address/i.test(m[1])?'详细地址':/性别|gender|sex/i.test(m[1])?'性别':/学号|学生证|student/i.test(m[1])?'学生证号':/工号|employee/i.test(m[1])?'工号':/邮编|zip|postal/i.test(m[1])?'邮政编码':'身份证件';add(m.index+m[1].length,m.index+m[0].length,label,'宽泛隐私规则，可能误伤普通文本');});
+  if(state.entropyDetection&&(hasAssign||text.indexOf('Bearer')!==-1||text.indexOf('bearer')!==-1))scan(/(?:[:=]\s*(?:"([A-Za-z0-9_/+=$!@#%^&*.-]{20,128})"|'([A-Za-z0-9_/+=$!@#%^&*.-]{20,128})'|([A-Za-z0-9_/+=-]{20,128}))|\bBearer\s+([A-Za-z0-9_.~+\/-]{20,128}))(?=["'\s,;\r\n]|$)/g,m=>{const val=m[1]??m[2]??m[3]??m[4],quoteOffset=(m[1]!==undefined||m[2]!==undefined)?1:0,s=m.index+m[0].length-val.length-quoteOffset;if(dictCore&&dictCore.PLACEHOLDER_VALUES.has(val.toLowerCase()))return;const classes=(/[a-z]/.test(val)?1:0)+(/[A-Z]/.test(val)?1:0)+(/\d/.test(val)?1:0)+(/[^A-Za-z0-9]/.test(val)?1:0);if(classes>=3&&shannonEntropy(val)>=3.8)add(s,s+val.length,'高熵凭据候选','高熵随机字符串且位于赋值上下文','entropy');});
+  if(state.dictCompiled&&state.dictCompiled.matcher)for(const hit of state.dictCompiled.matcher.search(text))spans.push(hit);
   for(const term of state.customTerms){let from=0,index;while((index=text.indexOf(term,from))!==-1){add(index,index+term.length,'自定义敏感词','用户指定的精确文本');from=index+term.length;}}
   yield* contextRules.scan(text,state.compiled,span=>spans.push(span),()=>{state.complete=false;});
+  const filteredSpans=state.allowHashSet.size&&dictCore?spans.filter(s=>!state.allowHashSet.has(dictCore.hashToken(text.slice(s.start,s.end)))):spans;
   const merge=items=>{items.sort((a,b)=>a.start-b.start||b.end-a.end);const result=[];for(const span of items){const last=result[result.length-1];if(last&&span.start<last.end){if(last.evidence!=='definite'&&span.evidence==='definite'){last.label=span.label;last.reason=span.reason;last.evidence=span.evidence;last.method=span.method;}last.end=Math.max(last.end,span.end);}else result.push({...span});}return result;};
   // Formatting/exact rules win over fuzzy supersets (e.g. an adjacent emoji).
   // Use a binary overlap lookup rather than comparing every fuzzy hit to every rule hit.
-  const fixed=merge(spans.filter(s=>s.evidence!=='candidate'&&s.method!=='similar'));
+  const fixed=merge(filteredSpans.filter(s=>s.evidence!=='candidate'&&s.method!=='similar'));
   const overlaps=(items,span)=>{let low=0,high=items.length;while(low<high){const mid=(low+high)>>>1;if(items[mid].end<=span.start)low=mid+1;else high=mid;}return low<items.length&&items[low].start<span.end;};
-  const fuzzy=spans.filter(s=>s.method==='similar'&&!overlaps(fixed,s)).sort((a,b)=>a.start-b.start||a.edits-b.edits||b.similarity-a.similarity),selected=[];
+  const fuzzy=filteredSpans.filter(s=>s.method==='similar'&&!overlaps(fixed,s)).sort((a,b)=>a.start-b.start||a.edits-b.edits||b.similarity-a.similarity),selected=[];
   for(const span of fuzzy){const last=selected[selected.length-1];if(last&&span.start<last.end){if(span.edits<last.edits||span.edits===last.edits&&span.similarity>last.similarity)selected[selected.length-1]=span;}else selected.push(span);}
-  const definite=merge([...fixed,...selected]),candidates=merge(spans.filter(s=>s.evidence==='candidate'));
+  const definite=merge([...fixed,...selected]),candidates=merge(filteredSpans.filter(s=>s.evidence==='candidate'));
   let atDefinite=0;const weak=candidates.filter(span=>{while(definite[atDefinite]?.end<=span.start)atDefinite++;return !definite[atDefinite]||definite[atDefinite].start>=span.end;});
-  if(!state.includeContextCandidates)for(const span of weak){const value=text.slice(span.start,span.end);state.candidateTotal++;state.candidateStats[span.label]=(state.candidateStats[span.label]||0)+1;if(state.matches.length<100)state.matches.push({label:span.label,path,preview:'█'.repeat(Math.max(4,Math.min(12,value.length)))+' ('+value.length+')',reason:span.reason,evidence:'candidate',method:span.method,applied:false});}
+  if(!state.includeContextCandidates)for(const span of weak){const value=text.slice(span.start,span.end);state.candidateTotal++;state.candidateStats[span.label]=(state.candidateStats[span.label]||0)+1;if(state.matches.length<100)state.matches.push({label:span.label,path,preview:'█'.repeat(Math.max(4,Math.min(12,value.length)))+' ('+value.length+')',reason:span.reason,evidence:'candidate',method:span.method,applied:false,allowKey:dictCore?dictCore.hashToken(value):''});}
   const merged=state.includeContextCandidates?merge([...definite,...weak]):definite;
   let out='',at=0;for(const span of merged){const value=text.slice(span.start,span.end),before=state.matches.length;addRedactionFinding(state,span.label,value,path,span.reason);if(state.matches.length>before)Object.assign(state.matches[state.matches.length-1],{evidence:span.evidence,method:span.method,applied:true});out+=text.slice(at,span.start)+redactionToken(span.label,value,style,state);at=span.end;}return out+text.slice(at);
 }
@@ -8495,7 +8931,7 @@ function parseMarkdownSafe(text){
   return copy;
 }
 
-return {get language(){return currentLang;},redactionOptions,redactionRuleVersion:REDACTION_RULE_VERSION,renderMarkdown:text=>parseMarkdownSafe(text),code:id=>codes.get(id)||'',clearCodes:()=>codes.clear(),parseDesignExports,configure(context={}){currentLang=context.lang||'zh';labels=context.labels||{};if(typeof marked!=='undefined')configureMarked();},tree,redactConversation,redactAsync,quality,behavior,markdown,prepare,searchFields,matches,esc,escAttr,t,fmtTime,messageText};
+return {get language(){return currentLang;},redactionOptions,redactionRuleVersion:REDACTION_RULE_VERSION,dictionaryPacks:()=>dictCore?dictCore.listPacks():[],parseImportedDictionary:input=>dictCore?dictCore.parseImportedDictionary(input):[],renderMarkdown:text=>parseMarkdownSafe(text),code:id=>codes.get(id)||'',clearCodes:()=>codes.clear(),parseDesignExports,configure(context={}){currentLang=context.lang||'zh';labels=context.labels||{};if(typeof marked!=='undefined')configureMarked();},tree,redactConversation,redactAsync,quality,behavior,markdown,prepare,searchFields,matches,esc,escAttr,t,fmtTime,messageText};
 }
 
 function featureWorkerRuntime(core,handler){
@@ -8556,7 +8992,7 @@ function taskWorkerMain(){
     if(type==='highlight'){await token.checkpoint();return{html:hljs.getLanguage(payload.language)?hljs.highlight(payload.code,{language:payload.language}).value:core.esc(payload.code)};}
     if(type==='behavior')return core.behavior(token.records(),()=>token.checkpoint({loaded:token.loadedRecords||0,total:token.totalRecords||0}));
     if(type==='preview'){
-      const options=core.redactionOptions(payload),key=JSON.stringify([token.generation,payload.uuid,core.language,payload.style,payload.strict,core.redactionRuleVersion,options.customTerms,options.includeContextCandidates,options.customSimilarity,payload.gptStates]);
+      const options=core.redactionOptions(payload),key=JSON.stringify([token.generation,payload.uuid,core.language,payload.style,payload.strict,core.redactionRuleVersion,options.customTerms,options.includeContextCandidates,options.customSimilarity,options.dictionaryPacks,options.importedTerms.length,options.importedTerms.slice(0,3),options.allowHashes,options.entropyDetection,payload.gptStates]);
       if(!payload.conversation&&cache.has(key)){const hit=cache.get(key);cache.delete(key);cache.set(key,hit);return hit;}
       const result=await core.redactAsync(await materialize(payload,token),payload.style||'standard',!!payload.strict,token.checkpoint,true,options);
       if(!payload.conversation){cache.set(key,result);while(cache.size>4)cache.delete(cache.keys().next().value);}
@@ -9166,7 +9602,7 @@ async function ensureFeature(kind){
   const libraries=kind==='import'?['zip']:kind==='reader'?['markdown','highlight']:['markdown','highlight'];
   const sources=libraries.map(name=>Uint8Array.from(atob(WORKER_LIBRARIES[name].base64),char=>char.charCodeAt(0)));
   const main=kind==='import'?importWorkerMain:kind==='reader'?readerWorkerMain:taskWorkerMain;
-  const url=URL.createObjectURL(new Blob([...sources,'\n',exportFormatCore.toString(),'\n',gptDilCore.toString(),'\n',gptExportCore.toString(),'\n',grokExportCore.toString(),'\n',perplexityExportCore.toString(),'\n',codexExportCore.toString(),'\n',claudeCodeExportCore.toString(),'\n',antigravityExportCore.toString(),'\n',geminiCliExportCore.toString(),'\n',kimiCliExportCore.toString(),'\n',redactionRules.toString(),'\n',workerDomainCore.toString(),'\n',featureWorkerRuntime.toString(),'\n('+main.toString()+')()'],{type:'text/javascript'}));
+  const url=URL.createObjectURL(new Blob([...sources,'\n',exportFormatCore.toString(),'\n',gptDilCore.toString(),'\n',gptExportCore.toString(),'\n',grokExportCore.toString(),'\n',perplexityExportCore.toString(),'\n',codexExportCore.toString(),'\n',claudeCodeExportCore.toString(),'\n',antigravityExportCore.toString(),'\n',geminiCliExportCore.toString(),'\n',kimiCliExportCore.toString(),'\n',redactionDictionaryCore.toString(),'\n',redactionRules.toString(),'\n',workerDomainCore.toString(),'\n',featureWorkerRuntime.toString(),'\n('+main.toString()+')()'],{type:'text/javascript'}));
   let worker;try{worker=new Worker(url);}catch(error){URL.revokeObjectURL(url);throw error;}
   state={worker,url,id:kind+':'+(++featureSequence),generation:dataWorkerGeneration,pending:new Map(),port:null};
   state.ready=new Promise((resolve,reject)=>{state.resolveReady=resolve;state.rejectReady=reject;});state.ready.catch(()=>{});featureWorkers.set(kind,state);
@@ -9420,7 +9856,8 @@ document.getElementById('manifest-input').addEventListener('change',async event=
 Object.assign(EN,{
   '同时遮罩语境候选':'Also redact context candidates','较弱语境默认保留；开启后一起替换，可能误伤。':'Weak context candidates are preserved by default; enabling this may over-redact.',
   '查找近似写法':'Find similar spellings','仅用于自定义词；包括格式变体与受限的错字匹配。短词只做精确匹配。':'For custom terms only: formatting variants and bounded typo matching. Short terms stay exact.',
-  '精确规则':'Exact rule','归一化匹配':'Normalized match','近似匹配':'Similar spelling','语境匹配':'Context match','格式变体':'Formatting variant','将替换数量':'Replacements','未纳入的语境候选数量':'Excluded context candidates','明确命中':'Definite match','语境候选':'Context candidate','未纳入替换':'Preserved',
+  '精确规则':'Exact rule','归一化匹配':'Normalized match','近似匹配':'Similar spelling','语境匹配':'Context match','格式变体':'Formatting variant','词典匹配':'Dictionary match','高熵检测':'High-entropy',
+  '将替换数量':'Replacements','未纳入的语境候选数量':'Excluded context candidates','明确命中':'Definite match','语境候选':'Context candidate','未纳入替换':'Preserved',
   '近似扫描未完成，请关闭近似匹配后重新扫描。':'Similarity scan incomplete. Disable similar spellings and scan again.',
   '语境句式与类别结构匹配':'Context phrase and category structure','邮箱混淆写法':'Obfuscated email syntax','号码结构与变体匹配':'Phone structure and formatting variant',
   '自定义词归一化等值匹配':'Normalized custom-term match','自定义词二元组与编辑距离匹配':'Custom-term bigram and edit-distance match'
@@ -9433,12 +9870,65 @@ Object.assign(EN,{
   '规则扫描不等于匿名化；图片内容不做 OCR。安全 PDF 不嵌入原始附件图片。':'Rule-based scanning does not guarantee anonymity. Image contents are not OCR-scanned; safe PDFs omit original attachment images.',
   '重新扫描':'Scan again','认证凭据':'Authentication credentials','JWT 令牌':'JWT tokens','下载令牌':'Download tokens','连接凭据':'Connection credentials','个人信息字段':'Personal data field',
   '敏感字段名与值同时出现':'Sensitive field and value','官方导出下载令牌':'Official export download token','连接地址中的用户名与密码':'Username and password in a connection URL','认证头或 Cookie':'Authentication header or cookie',
-  '敏感格式匹配':'Sensitive format match','格式匹配；强力规则可能误伤':'Format match; aggressive rules may over-redact','用户指定的精确文本':'User-specified exact text','附件图片已从安全导出中省略':'Attachment image omitted from safe export'
+  '敏感格式匹配':'Sensitive format match','格式匹配；强力规则可能误伤':'Format match; aggressive rules may over-redact','用户指定的精确文本':'User-specified exact text','附件图片已从安全导出中省略':'Attachment image omitted from safe export',
+  '高熵随机密钥识别':'Detect high-entropy random secrets','在赋值上下文（= / : / Bearer）中识别高熵随机字符串，可能误伤哈希或 ID。':'Detect high-entropy random tokens after assignments (= / : / Bearer); may match hashes or IDs.',
+  '高熵凭据候选':'High-entropy credential candidate','高熵随机字符串且位于赋值上下文':'High-entropy token in assignment context',
+  '密词词典':'Secret-Word Dictionary','内置词包与导入大词典均由 Aho-Corasick 自动机 O(n) 扫描（支持最高 25,000 词条）。':'Built-in packs and imported dictionaries run on an O(n) Aho-Corasick matcher (up to 25,000 terms).',
+  '导入词库 (TXT/CSV/JSON)':'Import (TXT/CSV/JSON)','导出词库 (JSON)':'Export (JSON)','清空导入':'Clear imported',
+  '本地保存词典与白名单（默认纯临时，不落盘）':'Persist dictionary & allowlist locally (ephemeral by default)',
+  '一键清空本地缓存':'Clear saved data','忽略此项':'Ignore','清空白名单':'Clear allowlist',
+  '白名单已忽略':'Allowlisted','内网域名':'Internal domain','个人隐私字段':'Personal privacy field','导入密词':'Imported secret term',
+  '护照号':'Passport number','港澳台通行证':'HK/Macau/Taiwan Travel Permit','统一社会信用代码':'Unified Social Credit Code','国际银行账号':'IBAN bank account','银行卡安全码':'Card CVV/CVC','银行卡有效期':'Card expiry date','车架号':'Vehicle VIN',
+  '学生证号':'Student ID','工号':'Employee ID','邮政编码':'Postal / ZIP code','性别':'Gender','网络端口':'Network port','姓氏与称谓特征匹配':'Surname and honorific feature match',
+  '额外匹配姓名、学校、单位、地址、证件、账号、网址、IP 与端口等宽泛信息。':'Also redacts broad personal info, URLs, domains, IP addresses, and ports.',
+  '已启用词条':'Active terms','已导入':'Imported','密词词典键值对命中':'Built-in dictionary key-value match','内置内网域名后缀词典命中':'Internal domain suffix match','内置 AI / 云厂商凭据词典命中':'Built-in AI / cloud credential key match','内置研发凭据键名命中':'Built-in dev credential key match','内置个人隐私字段词典命中':'Built-in personal privacy field match','用户导入密词词典':'User-imported dictionary term'
 });
+const REDACTION_PERSIST_KEY='cv-redaction-persist';
+const REDACTION_PACKS_KEY='cv-redaction-dict-packs';
+const REDACTION_TERMS_KEY='cv-redaction-dict-terms';
+const REDACTION_ALLOW_KEY='cv-redaction-allow-hashes';
+let sessionRedactionState=null;
+function getSessionRedactionState(core){
+  const packs=core.dictionaryPacks();
+  const defaultPackIds=packs.filter(p=>p.defaultEnabled).map(p=>p.id);
+  if(sessionRedactionState)return sessionRedactionState;
+  let persist=false,enabledPacks=[...defaultPackIds],importedTerms=[],allowHashes=[];
+  try{
+    persist=localStorage.getItem(REDACTION_PERSIST_KEY)==='1';
+    if(persist){
+      const savedPacks=JSON.parse(localStorage.getItem(REDACTION_PACKS_KEY)||'null');
+      if(Array.isArray(savedPacks))enabledPacks=savedPacks.filter(id=>packs.some(p=>p.id===id));
+      const savedTerms=JSON.parse(localStorage.getItem(REDACTION_TERMS_KEY)||'null');
+      if(Array.isArray(savedTerms))importedTerms=core.parseImportedDictionary(savedTerms);
+      const savedAllow=JSON.parse(localStorage.getItem(REDACTION_ALLOW_KEY)||'null');
+      if(Array.isArray(savedAllow))allowHashes=savedAllow.filter(s=>typeof s==='string').slice(0,2000);
+    }
+  }catch{}
+  sessionRedactionState={persist,enabledPacks,importedTerms,allowHashes};
+  return sessionRedactionState;
+}
+function syncPersistedRedactionState(state){
+  try{
+    if(!state.persist){
+      localStorage.removeItem(REDACTION_PERSIST_KEY);
+      localStorage.removeItem(REDACTION_PACKS_KEY);
+      localStorage.removeItem(REDACTION_TERMS_KEY);
+      localStorage.removeItem(REDACTION_ALLOW_KEY);
+      return;
+    }
+    localStorage.setItem(REDACTION_PERSIST_KEY,'1');
+    localStorage.setItem(REDACTION_PACKS_KEY,JSON.stringify(state.enabledPacks));
+    localStorage.setItem(REDACTION_TERMS_KEY,JSON.stringify(state.importedTerms));
+    localStorage.setItem(REDACTION_ALLOW_KEY,JSON.stringify(state.allowHashes));
+  }catch{}
+}
 function redactConversation(conv,style='standard',strict=false,options={}){const core=workerDomainCore();core.configure({lang:currentLang,labels:EN});return core.redactConversation(conv,style,strict,options);}
 function redactionDialog(conv){
+  const core=workerDomainCore();core.configure({lang:currentLang,labels:EN});
+  const packsMeta=core.dictionaryPacks(),store=getSessionRedactionState(core);
   const host=document.getElementById('redaction-modal'),generation=dataWorkerGeneration,previousFocus=document.activeElement;
-  let style='standard',strict=false,includeContextCandidates=false,customSimilarity=false,version=0,closed=false,lastScan=null,timer,resolveDialog;
+  let style='standard',strict=false,includeContextCandidates=false,customSimilarity=false,entropyDetection=false,version=0,closed=false,lastScan=null,timer,resolveDialog;
+  let enabledPacks=new Set(store.enabledPacks),importedTerms=[...store.importedTerms],allowHashes=[...store.allowHashes],persistLocal=store.persist;
   const promise=new Promise(resolve=>{resolveDialog=resolve;});
   const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
   const button=(text,action,className)=>{const node=el('button',className,text);node.type='button';if(action)node.dataset.action=action;return node;};
@@ -9446,26 +9936,128 @@ function redactionDialog(conv){
   const title=el('h2',null,'🔐 '+t('脱敏预览'));title.id='redaction-title';dialog.append(title,el('p',null,t('仅展示遮罩后的片段；原始敏感值不会出现在预览中。')));
   const styles=el('div','redaction-styles');for(const [value,label,example]of [['standard','标准脱敏','[REDACTED:类型]'],['scp','SCP 档案模式','████ / '+t('数据删除')],['pseudonym','一致化名','[ID_1] / [ID_2]']]){const node=button(undefined,null,'redaction-style');node.dataset.style=value;node.append(el('b',null,t(label)),el('span',null,example));styles.append(node);}
   dialog.append(styles,el('p',null,t('相同内容使用相同代号，仅在本次导出内有效。')));
-  const strengthButton=button(undefined,'strength','redaction-strength');strengthButton.append(el('b',null,'⚠️ '+t('强力隐私过滤（可能误伤）')),el('span',null,t('额外匹配姓名、学校、单位、地址、证件、账号等宽泛个人信息。')));dialog.append(strengthButton);
-  for(const [action,label,help]of [['context','同时遮罩语境候选','较弱语境默认保留；开启后一起替换，可能误伤。'],['similarity','查找近似写法','仅用于自定义词；包括格式变体与受限的错字匹配。短词只做精确匹配。']]){const toggle=button(undefined,action,'redaction-strength');toggle.append(el('b',null,t(label)),el('span',null,t(help)));dialog.append(toggle);}
+  const strengthButton=button(undefined,'strength','redaction-strength');strengthButton.append(el('b',null,'⚠️ '+t('强力隐私过滤（可能误伤）')),el('span',null,t('额外匹配姓名、学校、单位、地址、证件、账号、网址、IP 与端口等宽泛信息。')));dialog.append(strengthButton);
+  for(const [action,label,help]of [['context','同时遮罩语境候选','较弱语境默认保留；开启后一起替换，可能误伤。'],['similarity','查找近似写法','仅用于自定义词；包括格式变体与受限的错字匹配。短词只做精确匹配。'],['entropy','高熵随机密钥识别','在赋值上下文（= / : / Bearer）中识别高熵随机字符串，可能误伤哈希或 ID。']]){const toggle=button(undefined,action,'redaction-strength');toggle.append(el('b',null,t(label)),el('span',null,t(help)));dialog.append(toggle);}
+
+  const dictBox=el('div','redaction-dict');
+  const dictHead=el('div','redaction-dict-head'),dictTitle=el('b',null,'📚 '+t('密词词典')),dictStats=el('span','redaction-dict-stats');dictHead.append(dictTitle,dictStats);
+  const dictHelp=el('p','redaction-dict-help',t('内置词包与导入大词典均由 Aho-Corasick 自动机 O(n) 扫描（支持最高 25,000 词条）。'));
+  const packBar=el('div','redaction-dict-packs');
+  for(const p of packsMeta){
+    const chip=button(undefined,null,'redaction-pack-chip');
+    chip.dataset.pack=p.id;
+    chip.title=currentLang==='en'?p.enDescription:p.description;
+    chip.append(el('span',null,(currentLang==='en'?p.enName:p.name)+' ('+p.count+')'));
+    packBar.append(chip);
+  }
+  const dictActions=el('div','redaction-dict-actions');
+  const fileInput=document.createElement('input');fileInput.type='file';fileInput.accept='.txt,.csv,.json,text/plain,application/json';fileInput.style.display='none';
+  const importBtn=button(t('导入词库 (TXT/CSV/JSON)'),'import-dict','redaction-mini-btn');
+  const exportBtn=button(t('导出词库 (JSON)'),'export-dict','redaction-mini-btn');
+  const clearImportedBtn=button(t('清空导入'),'clear-imported','redaction-mini-btn');
+  dictActions.append(fileInput,importBtn,exportBtn,clearImportedBtn);
+  const persistRow=el('div','redaction-dict-persist');
+  const persistLabel=el('label','redaction-persist-label');
+  const persistCb=document.createElement('input');persistCb.type='checkbox';persistCb.checked=persistLocal;
+  persistLabel.append(persistCb,el('span',null,t('本地保存词典与白名单（默认纯临时，不落盘）')));
+  const clearSavedBtn=button(t('一键清空本地缓存'),'clear-saved','redaction-mini-btn');
+  persistRow.append(persistLabel,clearSavedBtn);
+  dictBox.append(dictHead,dictHelp,packBar,dictActions,persistRow);
+  dialog.append(dictBox);
+
   const custom=el('label','redaction-custom'),input=el('textarea');input.id='redaction-custom';input.rows=3;input.maxLength=8192;input.autocomplete='off';input.spellcheck=false;custom.append(el('b',null,t('自定义敏感词')),input,el('span',null,t('每行一项，区分大小写，按原文精确替换。最多 100 项；仅保留在当前弹窗，不保存。')));
   const statusNode=el('div','redaction-status');statusNode.setAttribute('role','status');const actions=el('div','redaction-actions'),exportButton=button(t('确认安全导出'),'export','primary');exportButton.disabled=true;actions.append(button(t('取消'),'cancel'),exportButton);
   dialog.append(custom,statusNode,el('div','redaction-results'),el('p','redaction-note',t('规则扫描不等于匿名化；图片内容不做 OCR。安全 PDF 不嵌入原始附件图片。')),actions);if(host._closeAnim){try{host._closeAnim.cancel();}catch(e){}host._closeAnim=null;}backdrop.append(dialog);host.replaceChildren(backdrop);host.style.display='';
   const terms=host.querySelector('textarea'),status=host.querySelector('.redaction-status'),results=host.querySelector('.redaction-results'),confirm=host.querySelector('[data-action="export"]');
+  const syncStore=()=>{
+    store.persist=persistLocal;
+    store.enabledPacks=[...enabledPacks];
+    store.importedTerms=[...importedTerms];
+    store.allowHashes=[...allowHashes];
+    syncPersistedRedactionState(store);
+    const activePackCount=packsMeta.filter(p=>enabledPacks.has(p.id)).reduce((sum,p)=>sum+p.count,0);
+    dictStats.textContent=t('已启用词条')+': '+(activePackCount+importedTerms.length)+' · '+t('已导入')+': '+importedTerms.length;
+    clearImportedBtn.disabled=importedTerms.length===0;
+    host.querySelectorAll('[data-pack]').forEach(b=>{const on=enabledPacks.has(b.dataset.pack);b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
+  };
   const close=value=>{if(closed)return;closed=true;version++;clearTimeout(timer);cancelFeature('task','preview');host.removeEventListener('click',click);host.removeEventListener('keydown',key);previousFocus?.focus();const finishClose=()=>{host._closeAnim=null;host.style.display='none';host.replaceChildren();};const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;if(reduced||typeof dialog.animate!=='function'||typeof backdrop.animate!=='function'){finishClose();}else{backdrop.style.pointerEvents='none';backdrop.animate([{opacity:1},{opacity:0}],{duration:140,easing:'ease-out',fill:'forwards'});const anim=dialog.animate([{opacity:1,transform:'translateY(0) scale(1)'},{opacity:0,transform:'translateY(6px) scale(.97)'}],{duration:140,easing:'cubic-bezier(0.2, 0, 0, 1)',fill:'forwards'});host._closeAnim=anim;anim.onfinish=()=>{if(host._closeAnim===anim)finishClose();};}resolveDialog(value);};
   const scan=async request=>{
     try{
-      const result=await featureRequest('task','preview',{...conversationTaskPayload(conv),style,strict,includeContextCandidates,customSimilarity,customTerms:terms.value});
+      const result=await featureRequest('task','preview',{...conversationTaskPayload(conv),style,strict,includeContextCandidates,customSimilarity,entropyDetection,dictionaryPacks:[...enabledPacks],importedTerms,allowHashes,customTerms:terms.value});
       if(closed||request!==version)return;if(generation!==dataWorkerGeneration){close(null);return;}
       lastScan=result;status.textContent=t('将替换数量')+': '+result.total+' · '+t('未纳入的语境候选数量')+': '+result.candidateTotal+(result.complete?'':' · '+t('近似扫描未完成，请关闭近似匹配后重新扫描。'));
       const summary=el('div','redaction-summary');for(const [label,count]of Object.entries(result.stats))summary.append(el('span','redaction-chip',t(label)+': '+count));
       for(const [label,count]of Object.entries(result.candidateStats))summary.append(el('span','redaction-chip',t('未纳入替换')+' · '+t(label)+': '+count));
-      const findings=el('div','redaction-findings');for(const m of result.matches){const finding=el('div','redaction-finding'),head=el('div','redaction-finding-head');head.append(el('b',null,t(m.label)),el('span',null,m.path+' · '+t(({rule:'精确规则',normalized:'归一化匹配',similar:'近似匹配',context:'语境匹配',format:'格式变体'})[m.method]||'精确规则')+' · '+t(m.evidence==='candidate'?'语境候选':'明确命中')+(m.applied===false?' · '+t('未纳入替换'):'')));finding.append(head,el('div','redaction-preview',m.preview),el('div','redaction-reason',t(m.reason)));findings.append(finding);}if(!result.matches.length)findings.append(el('div','redaction-finding',t('未发现异常')));results.replaceChildren(summary,findings);confirm.disabled=!result.complete;
+      if(allowHashes.length){
+        const allowChip=el('span','redaction-chip redaction-allow-chip');
+        allowChip.append(el('span',null,t('白名单已忽略')+': '+allowHashes.length+' '));
+        const clrAllow=button(t('清空白名单'),'clear-allow','redaction-chip-btn');
+        allowChip.append(clrAllow);
+        summary.append(allowChip);
+      }
+      const methodMap={rule:'精确规则',normalized:'归一化匹配',similar:'近似匹配',context:'语境匹配',format:'格式变体',dictionary:'词典匹配',entropy:'高熵检测'};
+      const findings=el('div','redaction-findings');for(const m of result.matches){
+        const finding=el('div','redaction-finding'),head=el('div','redaction-finding-head'),headInfo=el('span',null,m.path+' · '+t(methodMap[m.method]||'精确规则')+' · '+t(m.evidence==='candidate'?'语境候选':'明确命中')+(m.applied===false?' · '+t('未纳入替换'):''));
+        const headLeft=el('div','redaction-finding-title');headLeft.append(el('b',null,t(m.label)),headInfo);
+        head.append(headLeft);
+        if(m.allowKey){const ignoreBtn=button(t('忽略此项'),'allow','redaction-allow-btn');ignoreBtn.dataset.allowKey=m.allowKey;head.append(ignoreBtn);}
+        finding.append(head,el('div','redaction-preview',m.preview),el('div','redaction-reason',t(m.reason)));findings.append(finding);
+      }
+      if(!result.matches.length)findings.append(el('div','redaction-finding',t('未发现异常')));results.replaceChildren(summary,findings);confirm.disabled=!result.complete;
     }catch(error){if(closed||request!==version)return;if(generation!==dataWorkerGeneration){close(null);return;}status.textContent=error.name==='AbortError'?t('已取消：已选择更新的数据'):error.message;const retry=document.createElement('button');retry.className='export-button';retry.dataset.action='retry';retry.textContent=t('重新扫描');results.replaceChildren(retry);}
   };
-  const queue=(delay=0)=>{const request=++version;clearTimeout(timer);lastScan=null;confirm.disabled=true;cancelFeature('task','preview');status.textContent=t('扫描中…');results.replaceChildren();host.querySelectorAll('[data-style]').forEach(b=>{const active=b.dataset.style===style;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});const strength=host.querySelector('[data-action="strength"]');strength.classList.toggle('active',strict);strength.setAttribute('aria-pressed',String(strict));for(const [action,active]of [['context',includeContextCandidates],['similarity',customSimilarity]]){const node=host.querySelector('[data-action="'+action+'"]');node.classList.toggle('active',active);node.setAttribute('aria-pressed',String(active));}timer=setTimeout(()=>void scan(request),delay);};
-  const click=event=>{const button=event.target.closest('button');if(!button)return;if(generation!==dataWorkerGeneration){close(null);return;}if(button.dataset.style){style=button.dataset.style;queue(250);return;}switch(button.dataset.action){case 'strength':strict=!strict;queue(250);break;case 'context':includeContextCandidates=!includeContextCandidates;queue(250);break;case 'similarity':customSimilarity=!customSimilarity;queue(250);break;case 'retry':queue();break;case 'cancel':close(null);break;case 'export':if(lastScan&&!confirm.disabled)close({...lastScan,safe:true,style,strict,includeContextCandidates,customSimilarity,customTerms:terms.value});break;}};
-  const key=event=>{if(event.key==='Escape'){event.preventDefault();close(null);}if(event.key==='Tab'){const focusable=[...host.querySelectorAll('button:not(:disabled),textarea')],first=focusable[0],last=focusable[focusable.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}};
+  const queue=(delay=0)=>{
+    syncStore();
+    const request=++version;clearTimeout(timer);lastScan=null;confirm.disabled=true;cancelFeature('task','preview');status.textContent=t('扫描中…');results.replaceChildren();
+    host.querySelectorAll('[data-style]').forEach(b=>{const active=b.dataset.style===style;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+    const strength=host.querySelector('[data-action="strength"]');strength.classList.toggle('active',strict);strength.setAttribute('aria-pressed',String(strict));
+    for(const [action,active]of [['context',includeContextCandidates],['similarity',customSimilarity],['entropy',entropyDetection]]){const node=host.querySelector('[data-action="'+action+'"]');node.classList.toggle('active',active);node.setAttribute('aria-pressed',String(active));}
+    timer=setTimeout(()=>void scan(request),delay);
+  };
+  fileInput.addEventListener('change',async()=>{
+    const f=fileInput.files?.[0];fileInput.value='';if(!f)return;
+    try{
+      const content=await f.text();
+      const parsed=core.parseImportedDictionary(content);
+      const mergedMap=new Map(importedTerms.map(e=>[(e.caseSensitive?'1':'0')+':'+e.term.toLowerCase()+':'+e.term,e]));
+      for(const e of parsed)mergedMap.set((e.caseSensitive?'1':'0')+':'+e.term.toLowerCase()+':'+e.term,e);
+      importedTerms=core.parseImportedDictionary([...mergedMap.values()]);
+      queue(0);
+    }catch(err){status.textContent=err.message;}
+  });
+  persistCb.addEventListener('change',()=>{persistLocal=persistCb.checked;syncStore();});
+  const click=event=>{
+    const button=event.target.closest('button');if(!button)return;if(generation!==dataWorkerGeneration){close(null);return;}
+    if(button.dataset.style){style=button.dataset.style;queue(250);return;}
+    if(button.dataset.pack){const id=button.dataset.pack;if(enabledPacks.has(id))enabledPacks.delete(id);else enabledPacks.add(id);queue(150);return;}
+    switch(button.dataset.action){
+      case 'strength':strict=!strict;queue(250);break;
+      case 'context':includeContextCandidates=!includeContextCandidates;queue(250);break;
+      case 'similarity':customSimilarity=!customSimilarity;queue(250);break;
+      case 'entropy':entropyDetection=!entropyDetection;queue(250);break;
+      case 'import-dict':fileInput.click();break;
+      case 'export-dict':{
+        const payload=JSON.stringify({version:1,packs:[...enabledPacks],terms:importedTerms},null,2);
+        downloadBlob(new Blob([payload],{type:'application/json;charset=utf-8'}),'redaction-dictionary.json');
+        break;
+      }
+      case 'clear-imported':importedTerms=[];queue(0);break;
+      case 'clear-saved':
+        persistLocal=false;persistCb.checked=false;importedTerms=[];allowHashes=[];
+        enabledPacks=new Set(packsMeta.filter(p=>p.defaultEnabled).map(p=>p.id));
+        queue(0);break;
+      case 'allow':{
+        const key=button.dataset.allowKey;
+        if(key&&!allowHashes.includes(key)){allowHashes=[...allowHashes,key];queue(0);}
+        break;
+      }
+      case 'clear-allow':allowHashes=[];queue(0);break;
+      case 'retry':queue();break;
+      case 'cancel':close(null);break;
+      case 'export':if(lastScan&&!confirm.disabled)close({...lastScan,safe:true,style,strict,includeContextCandidates,customSimilarity,entropyDetection,dictionaryPacks:[...enabledPacks],importedTerms,allowHashes,customTerms:terms.value});break;
+    }
+  };
+  const key=event=>{if(event.key==='Escape'){event.preventDefault();close(null);}if(event.key==='Tab'){const focusable=[...host.querySelectorAll('button:not(:disabled),textarea,input[type="checkbox"]:not(:disabled)')],first=focusable[0],last=focusable[focusable.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}};
   terms.addEventListener('input',()=>queue(250));host.addEventListener('click',click);host.addEventListener('keydown',key);queue();host.querySelector('[data-style="standard"]').focus();return promise;
 }
 
@@ -10937,7 +11529,7 @@ function cleanupDataWorker(reason){
 }
 function ensureDataWorker(){
   if(dataWorker)return dataWorker;
-  dataWorkerUrl=URL.createObjectURL(new Blob([archiveAnalysisCore.toString(),'\n',gptDilCore.toString(),'\n',gptExportCore.toString(),'\n',grokExportCore.toString(),'\n',perplexityExportCore.toString(),'\n',redactionRules.toString(),'\n',workerDomainCore.toString(),'\n('+dataWorkerMain.toString()+')()'],{type:'text/javascript'}));
+  dataWorkerUrl=URL.createObjectURL(new Blob([archiveAnalysisCore.toString(),'\n',gptDilCore.toString(),'\n',gptExportCore.toString(),'\n',grokExportCore.toString(),'\n',perplexityExportCore.toString(),'\n',redactionDictionaryCore.toString(),'\n',redactionRules.toString(),'\n',workerDomainCore.toString(),'\n('+dataWorkerMain.toString()+')()'],{type:'text/javascript'}));
   dataWorker=new Worker(dataWorkerUrl);
   dataWorker.onmessage=event=>{
     const message=event.data||{},pending=dataWorkerPending.get(message.requestId);
@@ -14248,7 +14840,7 @@ function renderBlock(block,location=''){
 
 async function exportConv(mode){
   if(!currentConv)return;const conv=currentConv,payload=conversationTaskPayload(conv),generation=dataWorkerGeneration;
-  try{let options={};if(mode==='safe'){options=await redactionDialog(conv);if(!options)return;}if(generation!==dataWorkerGeneration)return;const result=await featureRequest('task','export',{...payload,safe:mode==='safe',style:options.style,strict:options.strict,customTerms:options.customTerms,includeContextCandidates:options.includeContextCandidates,customSimilarity:options.customSimilarity});if(generation!==dataWorkerGeneration)return;downloadBlob(result.blob,result.filename);}catch(error){if(error.name!=='AbortError')alert(error.message);}
+  try{let options={};if(mode==='safe'){options=await redactionDialog(conv);if(!options)return;}if(generation!==dataWorkerGeneration)return;const result=await featureRequest('task','export',{...payload,safe:mode==='safe',style:options.style,strict:options.strict,customTerms:options.customTerms,includeContextCandidates:options.includeContextCandidates,customSimilarity:options.customSimilarity,dictionaryPacks:options.dictionaryPacks,importedTerms:options.importedTerms,allowHashes:options.allowHashes,entropyDetection:options.entropyDetection});if(generation!==dataWorkerGeneration)return;downloadBlob(result.blob,result.filename);}catch(error){if(error.name!=='AbortError')alert(error.message);}
 }
 function toggleExportMenu(event){if(event)event.stopPropagation();const menu=document.getElementById('export-menu');const isOpen=menu.style.display!=='none'&&!menu._closeAnim;if(isOpen){closeExportMenu();return;}if(menu._closeAnim){try{menu._closeAnim.cancel();}catch(e){}menu._closeAnim=null;}menu.style.display='';menu.classList.add('open');}
 function closeExportMenu(){const menu=document.getElementById('export-menu');if(!menu||menu.style.display==='none'||menu._closeAnim)return;menu.classList.remove('open');const reduced=(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches)||typeof menu.animate!=='function';if(reduced){menu.style.display='none';return;}const anim=menu.animate([{opacity:1,transform:'translateY(0) scale(1)'},{opacity:0,transform:'translateY(-4px) scale(.95)'}],{duration:130,easing:'cubic-bezier(0.2, 0, 0, 1)'});menu._closeAnim=anim;anim.onfinish=()=>{if(menu._closeAnim===anim){menu._closeAnim=null;menu.style.display='none';}};anim.oncancel=()=>{if(menu._closeAnim===anim)menu._closeAnim=null;};}
@@ -14395,7 +14987,7 @@ async function exportPDF(mode){
   let conv=currentConv;
   let redaction=null;
   if(!conv)return;
-  if(mode==='safe'){const result=await redactionDialog(conv);if(!result)return;redaction=result;conv={...conv,_redaction:{safe:true,style:result.style,strict:result.strict,customTerms:result.customTerms,includeContextCandidates:result.includeContextCandidates,customSimilarity:result.customSimilarity}};}
+  if(mode==='safe'){const result=await redactionDialog(conv);if(!result)return;redaction=result;conv={...conv,_redaction:{safe:true,style:result.style,strict:result.strict,customTerms:result.customTerms,includeContextCandidates:result.includeContextCandidates,customSimilarity:result.customSimilarity,dictionaryPacks:result.dictionaryPacks,importedTerms:result.importedTerms,allowHashes:result.allowHashes,entropyDetection:result.entropyDetection}};}
   const popup=window.open('','_blank');
   if(!popup){alert(t('弹窗被浏览器拦截，请允许弹窗后重试'));return;}
   popup.document.write('<!doctype html><meta charset="utf-8"><title>'+esc(mode==='safe'?(conv._exportTitle||t('安全导出')):(conv.name||t('对话')))+'</title><body style="font-family:system-ui;padding:24px">'+t('正在准备 PDF…')+'</body>');popup.document.close();
