@@ -22,7 +22,7 @@
     "test:benchmark": "node --test tests/benchmark-utils.test.mjs tests/benchmark-reports.test.mjs",
     "test:policy": "node --test tests/viewer-policy.test.mjs",
     "test:offline": "playwright test tests/offline-release.spec.mjs",
-    "test:worker-core": "node --test tests/worker-core.test.mjs tests/export-format.test.mjs tests/redaction.test.mjs tests/redaction-context.test.mjs tests/gpt-format.test.mjs tests/gpt-dil.test.mjs tests/grok-format.test.mjs tests/perplexity-format.test.mjs tests/codex-format.test.mjs tests/claude-code-format.test.mjs tests/antigravity-gemini-cli.test.mjs tests/kimi-cli-format.test.mjs tests/v2-1-consolidation.test.mjs"
+    "test:worker-core": "node --test tests/worker-core.test.mjs tests/export-format.test.mjs tests/redaction.test.mjs tests/redaction-context.test.mjs tests/redaction-dictionary.test.mjs tests/gpt-format.test.mjs tests/gpt-dil.test.mjs tests/grok-format.test.mjs tests/perplexity-format.test.mjs tests/codex-format.test.mjs tests/claude-code-format.test.mjs tests/antigravity-gemini-cli.test.mjs tests/kimi-cli-format.test.mjs tests/v2-1-consolidation.test.mjs"
   },
   "devDependencies": {
     "@highlightjs/cdn-assets": "^11.11.1",
