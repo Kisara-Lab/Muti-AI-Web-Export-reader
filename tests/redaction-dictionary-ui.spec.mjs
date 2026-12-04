@@ -69,4 +69,13 @@ test('redaction dictionary UI supports pack toggles, TXT import, zero-leakage al
   await expect(modal.locator('.redaction-status')).toContainText('将替换数量: 2');
   const persisted = await page.evaluate(() => localStorage.getItem('cv-redaction-persist'));
   expect(persisted).toBeNull();
+
+  // Verify one-click scenario presets
+  await expect(modal.locator('[data-preset="balanced"]')).toHaveAttribute('aria-pressed', 'true');
+  await modal.locator('[data-preset="archive"]').click();
+  await expect(modal.locator('[data-preset="archive"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(modal.locator('[data-action="strength"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(modal.locator('[data-pack="pii_personal"]')).toHaveAttribute('aria-pressed', 'true');
+  await modal.locator('[data-preset="balanced"]').click();
+  await expect(modal.locator('[data-preset="balanced"]')).toHaveAttribute('aria-pressed', 'true');
 });
