@@ -25,7 +25,9 @@ Object.assign(EN,{
   '白名单已忽略':'Allowlisted','内网域名':'Internal domain','个人隐私字段':'Personal privacy field','导入密词':'Imported secret term',
   '护照号':'Passport number','港澳台通行证':'HK/Macau/Taiwan Travel Permit','统一社会信用代码':'Unified Social Credit Code','国际银行账号':'IBAN bank account','银行卡安全码':'Card CVV/CVC','银行卡有效期':'Card expiry date','车架号':'Vehicle VIN',
   '学生证号':'Student ID','工号':'Employee ID','邮政编码':'Postal / ZIP code','性别':'Gender','网络端口':'Network port','姓氏与称谓特征匹配':'Surname and honorific feature match',
-  '额外匹配姓名、学校、单位、地址、证件、账号、网址、IP 与端口等宽泛信息。':'Also redacts broad personal info, URLs, domains, IP addresses, and ports.',
+  '云资源标识':'Cloud resource ID','联系电话':'Phone / Landline','纳税编号':'Taxpayer ID','银行代码':'SWIFT / BIC code','商户或订单标识':'Merchant / Tracking ID','出生日期':'Date of birth','位置坐标':'GPS coordinates','主机与用户标识':'User@host prompt',
+  '场景预设':'Presets','平衡标准':'Balanced','日志分享':'Share Logs','全量归档':'Full Privacy Archive',
+  '额外匹配姓名、学校、单位、地址、证件、账号、网址、IP、端口与磁盘路径等宽泛信息。':'Also redacts broad personal info, URLs, domains, IPs, ports, and disk paths.',
   '已启用词条':'Active terms','已导入':'Imported','密词词典键值对命中':'Built-in dictionary key-value match','内置内网域名后缀词典命中':'Internal domain suffix match','内置 AI / 云厂商凭据词典命中':'Built-in AI / cloud credential key match','内置研发凭据键名命中':'Built-in dev credential key match','内置个人隐私字段词典命中':'Built-in personal privacy field match','用户导入密词词典':'User-imported dictionary term'
 });
 const REDACTION_PERSIST_KEY='cv-redaction-persist';
@@ -79,9 +81,14 @@ function redactionDialog(conv){
   const button=(text,action,className)=>{const node=el('button',className,text);node.type='button';if(action)node.dataset.action=action;return node;};
   const backdrop=el('div','redaction-backdrop'),dialog=el('section','redaction-dialog');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-labelledby','redaction-title');
   const title=el('h2',null,'🔐 '+t('脱敏预览'));title.id='redaction-title';dialog.append(title,el('p',null,t('仅展示遮罩后的片段；原始敏感值不会出现在预览中。')));
+  const presets=el('div','redaction-presets');presets.append(el('span','redaction-presets-label',t('场景预设')+':'));
+  for(const [id,label]of [['balanced','平衡标准'],['logs','日志分享'],['archive','全量归档']]){
+    const pBtn=button(t(label),null,'redaction-preset-chip');pBtn.dataset.preset=id;presets.append(pBtn);
+  }
+  dialog.append(presets);
   const styles=el('div','redaction-styles');for(const [value,label,example]of [['standard','标准脱敏','[REDACTED:类型]'],['scp','SCP 档案模式','████ / '+t('数据删除')],['pseudonym','一致化名','[ID_1] / [ID_2]']]){const node=button(undefined,null,'redaction-style');node.dataset.style=value;node.append(el('b',null,t(label)),el('span',null,example));styles.append(node);}
   dialog.append(styles,el('p',null,t('相同内容使用相同代号，仅在本次导出内有效。')));
-  const strengthButton=button(undefined,'strength','redaction-strength');strengthButton.append(el('b',null,'⚠️ '+t('强力隐私过滤（可能误伤）')),el('span',null,t('额外匹配姓名、学校、单位、地址、证件、账号、网址、IP 与端口等宽泛信息。')));dialog.append(strengthButton);
+  const strengthButton=button(undefined,'strength','redaction-strength');strengthButton.append(el('b',null,'⚠️ '+t('强力隐私过滤（可能误伤）')),el('span',null,t('额外匹配姓名、学校、单位、地址、证件、账号、网址、IP、端口与磁盘路径等宽泛信息。')));dialog.append(strengthButton);
   for(const [action,label,help]of [['context','同时遮罩语境候选','较弱语境默认保留；开启后一起替换，可能误伤。'],['similarity','查找近似写法','仅用于自定义词；包括格式变体与受限的错字匹配。短词只做精确匹配。'],['entropy','高熵随机密钥识别','在赋值上下文（= / : / Bearer）中识别高熵随机字符串，可能误伤哈希或 ID。']]){const toggle=button(undefined,action,'redaction-strength');toggle.append(el('b',null,t(label)),el('span',null,t(help)));dialog.append(toggle);}
 
   const dictBox=el('div','redaction-dict');
@@ -154,6 +161,8 @@ function redactionDialog(conv){
   const queue=(delay=0)=>{
     syncStore();
     const request=++version;clearTimeout(timer);lastScan=null;confirm.disabled=true;cancelFeature('task','preview');status.textContent=t('扫描中…');results.replaceChildren();
+    const activePreset=!strict&&!includeContextCandidates&&!entropyDetection&&!enabledPacks.has('pii_personal')?'balanced':strict&&!includeContextCandidates&&entropyDetection&&!enabledPacks.has('pii_personal')?'logs':strict&&includeContextCandidates&&entropyDetection&&enabledPacks.has('pii_personal')?'archive':'';
+    host.querySelectorAll('[data-preset]').forEach(b=>{const active=b.dataset.preset===activePreset;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
     host.querySelectorAll('[data-style]').forEach(b=>{const active=b.dataset.style===style;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
     const strength=host.querySelector('[data-action="strength"]');strength.classList.toggle('active',strict);strength.setAttribute('aria-pressed',String(strict));
     for(const [action,active]of [['context',includeContextCandidates],['similarity',customSimilarity],['entropy',entropyDetection]]){const node=host.querySelector('[data-action="'+action+'"]');node.classList.toggle('active',active);node.setAttribute('aria-pressed',String(active));}
@@ -173,6 +182,13 @@ function redactionDialog(conv){
   persistCb.addEventListener('change',()=>{persistLocal=persistCb.checked;syncStore();});
   const click=event=>{
     const button=event.target.closest('button');if(!button)return;if(generation!==dataWorkerGeneration){close(null);return;}
+    if(button.dataset.preset){
+      const p=button.dataset.preset;
+      if(p==='balanced'){strict=false;includeContextCandidates=false;entropyDetection=false;enabledPacks=new Set(['ai_cloud','dev_infra']);}
+      else if(p==='logs'){strict=true;includeContextCandidates=false;entropyDetection=true;enabledPacks=new Set(['ai_cloud','dev_infra']);}
+      else if(p==='archive'){strict=true;includeContextCandidates=true;entropyDetection=true;enabledPacks=new Set(['ai_cloud','dev_infra','pii_personal']);}
+      queue(100);return;
+    }
     if(button.dataset.style){style=button.dataset.style;queue(250);return;}
     if(button.dataset.pack){const id=button.dataset.pack;if(enabledPacks.has(id))enabledPacks.delete(id);else enabledPacks.add(id);queue(150);return;}
     switch(button.dataset.action){

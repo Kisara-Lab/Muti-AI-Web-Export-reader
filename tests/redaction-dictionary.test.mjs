@@ -222,3 +222,95 @@ test('MAC variants, student/employee IDs, gender, postal codes, honorific names,
   }
   assert.ok(strictOut.includes('12:34:56'), 'Timestamps must not be redacted by port/IP rules');
 });
+
+test('strict mode comprehensively redacts Windows/macOS/Linux disk paths, spaces, UNC, env, tilde, and relative paths', () => {
+  const input = [
+    'WinSpace: "C:\\Program Files (x86)\\My App\\secret.key"',
+    'WinUnquoted: D:\\Work Projects\\Core Repo\\notes.txt',
+    'WinEnv: %USERPROFILE%\\.ssh\\config',
+    'UNC: \\\\192.168.1.50\\shared\\private\\dump.sql',
+    'MacVol: "/Volumes/External SSD/Backups/vault.db"',
+    'MacApp: /Applications/SecretTool.app/Contents/MacOS/app',
+    'LinuxDir: /nix/store/abcdef-pkg/bin/tool',
+    'Tilde: ~/Documents/private_notes.md',
+    'HomeVar: $HOME/.aws/credentials',
+    'RelPath: ./config/prod.env and ../keys/cert.pem',
+    '工作目录: /custom/team-disk/service-repo'
+  ].join('\n');
+
+  const res = core.redactConversation(sample(input), 'standard', true);
+  const out = outText(res);
+  for (const val of [
+    'Program Files (x86)', 'My App', 'secret.key',
+    'Work Projects', 'Core Repo', 'notes.txt',
+    'USERPROFILE', '.ssh', 'shared', 'dump.sql',
+    'External SSD', 'Backups', 'vault.db',
+    'SecretTool.app', '/nix/store', 'private_notes.md',
+    'credentials', 'prod.env', 'cert.pem', 'team-disk', 'service-repo'
+  ]) {
+    assert.ok(!out.includes(val), `Expected disk path segment ${val} to be redacted`);
+  }
+});
+
+test('domestic cloud keys, Feishu/DingTalk/WeCom webhooks, SSH/certs, ARN, terminal prompts, landlines, DOB, UK NINO, CA SIN, SWIFT, GPS, and encoded credentials are redacted', () => {
+  const stdInput = [
+    'LTAI' + 'A1b2C3d4E5f6G7h8',
+    'AKID' + 'X9y8Z7w6V5u4T3s2R1',
+    'hv' + 's.' + 'A'.repeat(24),
+    'https://open.feishu.cn/open-apis/bot/v2/hook/synth-feishu-hook',
+    'https://oapi.dingtalk.com/robot/send?access_token=synth_ding_token',
+    'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=synth-wecom-key',
+    'ssh-ed25519 ' + 'A'.repeat(44) + ' alice@macbook.local',
+    'arn:aws:iam::123456789012:user/alice-dev',
+    '/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/prod-rg',
+    '//registry.npmjs.org/:_authToken=npm_synth_token_123456',
+    '{"auth": "dXNlcjpzdXBlcnNlY3JldHBhc3N3b3Jk"}',
+    '座机: 010-88886666',
+    '出生日期: 1995-08-12',
+    'UK NINO: AB123456C',
+    'SIN: 046 454 286',
+    'SWIFT: ICBKCNBJ',
+    '运单号: SF1234567890123',
+    'encoded=postgresql%3A%2F%2Fadmin%3Asecret%40db.internal%2Fapp'
+  ].join('\n');
+
+  const stdRes = core.redactConversation(sample(stdInput), 'standard', false);
+  const stdOut = outText(stdRes);
+  for (const s of [
+    'LTAI' + 'A1b2C3d4E5f6G7h8',
+    'AKID' + 'X9y8Z7w6V5u4T3s2R1',
+    'hv' + 's.' + 'A'.repeat(24),
+    'synth-feishu-hook',
+    'synth_ding_token',
+    'synth-wecom-key',
+    'alice@macbook.local',
+    '123456789012',
+    '11111111-2222-3333-4444-555555555555',
+    'npm_synth_token_123456',
+    'dXNlcjpzdXBlcnNlY3JldHBhc3N3b3Jk',
+    '010-88886666',
+    '1995-08-12',
+    'AB123456C',
+    '046 454 286',
+    'ICBKCNBJ',
+    'SF1234567890123',
+    'admin%3Asecret'
+  ]) {
+    assert.ok(!stdOut.includes(s), `Standard mode expected ${s} to be redacted`);
+  }
+
+  const strictInput = [
+    'alice@MacBook-Pro:~/secret-repo$ ls',
+    'git@github.com:private-org/core-app.git',
+    '123456789012.dkr.ecr.us-east-1.amazonaws.com/app:v1',
+    'GPS: 31.2304, 121.4737',
+    'path=file%3A%2F%2F or %2FUsers%2Falice%2Fkeys%2Fid_rsa',
+    'winenc=C%3A%5CUsers%5Calice%5Csecret.txt'
+  ].join('\n');
+
+  const strictRes = core.redactConversation(sample(strictInput), 'standard', true);
+  const strictOut = outText(strictRes);
+  for (const s of ['alice@MacBook-Pro', 'private-org/core-app.git', '123456789012.dkr.ecr', '31.2304', '121.4737', '%2FUsers%2Falice', 'C%3A%5CUsers%5Calice']) {
+    assert.ok(!strictOut.includes(s), `Strict mode expected ${s} to be redacted`);
+  }
+});
