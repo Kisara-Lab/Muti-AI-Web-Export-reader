@@ -3,6 +3,7 @@ import {viewerPolicy} from './viewer-policy.mjs';
 import {embedFeatures} from './build-worker-assets.mjs';
 
 const html=fs.readFileSync('viewer.html','utf8');
+const pkg=JSON.parse(fs.readFileSync('package.json','utf8'));
 const worker=fs.readFileSync('src/analytics-worker.js','utf8').trim();
 const dataWorker=fs.readFileSync('src/data-worker.js','utf8').trim();
 const core=fs.readFileSync('src/analysis-core.js','utf8').trim();
@@ -10,6 +11,8 @@ const failures=[];
 const fail=m=>failures.push(m);
 if(embedFeatures(html).replace(/\r\n?/g,'\n')!==html.replace(/\r\n?/g,'\n'))fail('Embedded feature workers or libraries differ from their maintained sources');
 if(!/<meta http-equiv="Content-Security-Policy" content="[^"]+">/.test(html))fail('Missing viewer content policy');
+const verMatch=html.match(/<meta name="app-version" content="([^"]+)">/);
+if(!verMatch||verMatch[1]!==pkg.version)fail(`Viewer app-version meta (${verMatch?.[1]||'missing'}) differs from package.json version (${pkg.version})`);
 if(viewerPolicy(html)!==html)fail('Content policy hashes differ from the viewer scripts; rebuild the single file');
 if(!html.includes('script-src-attr \'none\''))fail('Content policy must prohibit inline event handlers');
 const generatedCore=html.match(/\/\/ BEGIN GENERATED ANALYSIS CORE[^\r\n]*\r?\n([\s\S]*?)\r?\n\/\/ END GENERATED ANALYSIS CORE/);

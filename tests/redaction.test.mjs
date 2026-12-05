@@ -70,3 +70,57 @@ test('nested content attachments are masked and marked for PDF cache isolation',
   const result=core.redactConversation(conv),attachment=result.conv.chat_messages[0].content[1].attachments[0];
   assert.equal(attachment._redactedMedia,true);assert.ok(!JSON.stringify(result.conv).includes('synthetic-nested-pixels'));assert.ok(!JSON.stringify(result.conv).includes('synthetic-source-pixels'));
 });
+
+test('CLI passwords and auth commands are redacted without false positives on ports/flags (#33)',()=>{
+  const load=f=>fs.readFileSync(new URL('../src/'+f,import.meta.url),'utf8');
+  const coreWithDict=vm.runInNewContext(['redaction-dictionary.js','redaction-rules.js','worker-core.js'].map(load).join('\n')+';workerDomainCore()',{structuredClone,Map,Set,Blob});
+  const positive=[
+    'mysql -u root -pS3cr3tP4ssw0rd mydb',
+    'mysql -u root -p S3cr3tP4ssw0rd mydb',
+    'redis-cli -a S3cr3tP4ssw0rd',
+    'sshpass -p S3cr3tP4ssw0rd ssh root@host',
+    'docker login -u bob -p S3cr3tP4ssw0rd registry.io',
+    'curl -u admin:S3cr3tP4ssw0rd https://example.invalid/api',
+    'curl --user admin:S3cr3tP4ssw0rd https://example.invalid/api',
+    'psql --password S3cr3tP4ssw0rd mydb',
+    'AUTH S3cr3tP4ssw0rd',
+    'Run `mysql -u root -pS3cr3tP4ssw0rd mydb` and `redis-cli -a S3cr3tP4ssw0rd`'
+  ];
+  for(const line of positive){
+    for(const runner of [core,coreWithDict]){
+      const out=text(runner.redactConversation(sample(line)));
+      assert.ok(!out.includes('S3cr3tP4ssw0rd'),'missed secret in: '+line+' -> '+out);
+    }
+  }
+  assert.ok(text(coreWithDict.redactConversation(sample('curl -u admin:S3cr3tP4ssw0rd https://example.invalid/api'))).includes('https://example.invalid/api'));
+  const negative=[
+    'ssh -p 22 host.example.invalid',
+    'mysql -P 3306 -h db.example.invalid',
+    'docker run -p 8080:80 nginx',
+    'mkdir -p mybuild',
+    'AUTH PLAIN',
+    'Auth required',
+    'mysql -u root -p changeme'
+  ];
+  for(const line of negative){
+    const res=coreWithDict.redactConversation(sample(line));
+    assert.equal(res.total,0,'unexpected redaction on: '+line+' -> '+JSON.stringify(res.matches));
+  }
+});
+
+test('all embedded image block shapes (including Gemini media_type+data) are redacted (#48)',()=>{
+  const marker='QQQQBASE64MARKER1234';
+  const shapes=[
+    ['claude-code',{type:'image',url:'data:image/png;base64,'+marker,source:'claude_code'}],
+    ['codex',{type:'image',url:'data:image/png;base64,'+marker,source:'codex'}],
+    ['gemini',{type:'image',media_type:'image/png',data:marker}],
+    ['url-only',{type:'image',url:'data:image/png;base64,'+marker}]
+  ];
+  for(const [name,block]of shapes){
+    const conv={uuid:'img-'+name,name:'Img '+name,chat_messages:[{uuid:'m1',sender:'human',content:[{type:'text',text:'hi'},block],attachments:[],files:[]}]};
+    const out=core.redactConversation(conv);
+    assert.ok(!JSON.stringify(out.conv).includes(marker),'base64 leaked for '+name);
+    assert.ok((out.stats['内嵌二进制']||0)>=1,'missing finding for '+name);
+    assert.equal(out.conv.chat_messages[0].content[1]._redactedMedia,true,'missing _redactedMedia for '+name);
+  }
+});

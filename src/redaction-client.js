@@ -28,46 +28,62 @@ Object.assign(EN,{
   '云资源标识':'Cloud resource ID','联系电话':'Phone / Landline','纳税编号':'Taxpayer ID','银行代码':'SWIFT / BIC code','商户或订单标识':'Merchant / Tracking ID','出生日期':'Date of birth','位置坐标':'GPS coordinates','主机与用户标识':'User@host prompt',
   '场景预设':'Presets','平衡标准':'Balanced','日志分享':'Share Logs','全量归档':'Full Privacy Archive',
   '额外匹配姓名、学校、单位、地址、证件、账号、网址、IP、端口与磁盘路径等宽泛信息。':'Also redacts broad personal info, URLs, domains, IPs, ports, and disk paths.',
-  '已启用词条':'Active terms','已导入':'Imported','密词词典键值对命中':'Built-in dictionary key-value match','内置内网域名后缀词典命中':'Internal domain suffix match','内置 AI / 云厂商凭据词典命中':'Built-in AI / cloud credential key match','内置研发凭据键名命中':'Built-in dev credential key match','内置个人隐私字段词典命中':'Built-in personal privacy field match','用户导入密词词典':'User-imported dictionary term'
+  '已启用词条':'Active terms','已导入':'Imported','密词词典键值对命中':'Built-in dictionary key-value match','内置内网域名后缀词典命中':'Internal domain suffix match','内置 AI / 云厂商凭据词典命中':'Built-in AI / cloud credential key match','内置研发凭据键名命中':'Built-in dev credential key match','内置个人隐私字段词典命中':'Built-in personal privacy field match','用户导入密词词典':'User-imported dictionary term',
+  '命令行密码参数':'CLI password argument','命令行基本认证凭据':'CLI basic-auth credentials','命令认证口令':'Command authentication password',
+  '已截断':'Truncated','部分导出详情因长度/层级限制已截断，完整内容见原始导出包。':'Some export details were truncated due to size or depth limits; see the original export package for full data.',
+  '部分导出详情已截断，完整数据见原始导出包':'Some export details were truncated; see the original export package for full data','组件详情已截断':'Component details truncated','工具输入':'Tool input','工具输出':'Tool output','错误':'Error','无效链接':'Invalid link','跳过损坏的对话记录':'Skipped malformed conversation records',
+  '本地保存词典与白名单（默认纯临时；开启后词条将明文存于本浏览器 localStorage）':'Persist dictionary & allowlist (ephemeral by default; imported terms are stored in plaintext in browser localStorage)',
+  '提示：导入词条以明文保存在本浏览器 localStorage 中（上限 {max} 条），共用设备请在使用后点击「一键清空本地缓存」。':'Notice: imported terms are stored in plaintext in this browser\'s localStorage (cap: {max}); click "Clear saved data" before leaving a shared device.',
+  '（已仅保存前 {max} 条）':' (saved first {max} terms only)',
+  '本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。':'Failed to persist locally (storage quota exceeded or private browsing); dictionary remains session-only.'
 });
 const REDACTION_PERSIST_KEY='cv-redaction-persist';
 const REDACTION_PACKS_KEY='cv-redaction-dict-packs';
 const REDACTION_TERMS_KEY='cv-redaction-dict-terms';
 const REDACTION_ALLOW_KEY='cv-redaction-allow-hashes';
+const MAX_PERSISTED_TERMS=2000;
 let sessionRedactionState=null;
 function getSessionRedactionState(core){
   const packs=core.dictionaryPacks();
   const defaultPackIds=packs.filter(p=>p.defaultEnabled).map(p=>p.id);
   if(sessionRedactionState)return sessionRedactionState;
-  let persist=false,enabledPacks=[...defaultPackIds],importedTerms=[],allowHashes=[];
+  let persist=false,enabledPacks=[...defaultPackIds],importedTerms=[],allowHashes=[],storageError='';
   try{
     persist=localStorage.getItem(REDACTION_PERSIST_KEY)==='1';
     if(persist){
       const savedPacks=JSON.parse(localStorage.getItem(REDACTION_PACKS_KEY)||'null');
       if(Array.isArray(savedPacks))enabledPacks=savedPacks.filter(id=>packs.some(p=>p.id===id));
       const savedTerms=JSON.parse(localStorage.getItem(REDACTION_TERMS_KEY)||'null');
-      if(Array.isArray(savedTerms))importedTerms=core.parseImportedDictionary(savedTerms);
+      if(Array.isArray(savedTerms))importedTerms=core.parseImportedDictionary(savedTerms).slice(0,MAX_PERSISTED_TERMS);
       const savedAllow=JSON.parse(localStorage.getItem(REDACTION_ALLOW_KEY)||'null');
       if(Array.isArray(savedAllow))allowHashes=savedAllow.filter(s=>typeof s==='string').slice(0,2000);
     }
-  }catch{}
-  sessionRedactionState={persist,enabledPacks,importedTerms,allowHashes};
+  }catch(err){persist=false;storageError=err?.message||String(err);}
+  sessionRedactionState={persist,enabledPacks,importedTerms,allowHashes,storageError};
   return sessionRedactionState;
 }
 function syncPersistedRedactionState(state){
-  try{
-    if(!state.persist){
+  if(!state.persist){
+    try{
       localStorage.removeItem(REDACTION_PERSIST_KEY);
       localStorage.removeItem(REDACTION_PACKS_KEY);
       localStorage.removeItem(REDACTION_TERMS_KEY);
       localStorage.removeItem(REDACTION_ALLOW_KEY);
-      return;
-    }
+      return{ok:true,truncated:false,error:''};
+    }catch(err){return{ok:false,truncated:false,error:err?.message||String(err)};}
+  }
+  const toSave=Array.isArray(state.importedTerms)?state.importedTerms.slice(0,MAX_PERSISTED_TERMS):[];
+  const truncated=Array.isArray(state.importedTerms)&&state.importedTerms.length>MAX_PERSISTED_TERMS;
+  try{
     localStorage.setItem(REDACTION_PERSIST_KEY,'1');
     localStorage.setItem(REDACTION_PACKS_KEY,JSON.stringify(state.enabledPacks));
-    localStorage.setItem(REDACTION_TERMS_KEY,JSON.stringify(state.importedTerms));
-    localStorage.setItem(REDACTION_ALLOW_KEY,JSON.stringify(state.allowHashes));
-  }catch{}
+    localStorage.setItem(REDACTION_TERMS_KEY,JSON.stringify(toSave));
+    localStorage.setItem(REDACTION_ALLOW_KEY,JSON.stringify((state.allowHashes||[]).slice(0,2000)));
+    return{ok:true,truncated,error:''};
+  }catch(err){
+    try{localStorage.removeItem(REDACTION_PERSIST_KEY);localStorage.removeItem(REDACTION_PACKS_KEY);localStorage.removeItem(REDACTION_TERMS_KEY);localStorage.removeItem(REDACTION_ALLOW_KEY);}catch{}
+    return{ok:false,truncated:false,error:err?.message||String(err)};
+  }
 }
 function redactConversation(conv,style='standard',strict=false,options={}){const core=workerDomainCore();core.configure({lang:currentLang,labels:EN});return core.redactConversation(conv,style,strict,options);}
 function redactionDialog(conv){
@@ -111,10 +127,11 @@ function redactionDialog(conv){
   const persistRow=el('div','redaction-dict-persist');
   const persistLabel=el('label','redaction-persist-label');
   const persistCb=document.createElement('input');persistCb.type='checkbox';persistCb.checked=persistLocal;
-  persistLabel.append(persistCb,el('span',null,t('本地保存词典与白名单（默认纯临时，不落盘）')));
+  persistLabel.append(persistCb,el('span',null,t('本地保存词典与白名单（默认纯临时；开启后词条将明文存于本浏览器 localStorage）')));
   const clearSavedBtn=button(t('一键清空本地缓存'),'clear-saved','redaction-mini-btn');
   persistRow.append(persistLabel,clearSavedBtn);
-  dictBox.append(dictHead,dictHelp,packBar,dictActions,persistRow);
+  const persistWarn=el('div','redaction-persist-warn');persistWarn.setAttribute('role','alert');
+  dictBox.append(dictHead,dictHelp,packBar,dictActions,persistRow,persistWarn);
   dialog.append(dictBox);
 
   const custom=el('label','redaction-custom'),input=el('textarea');input.id='redaction-custom';input.rows=3;input.maxLength=8192;input.autocomplete='off';input.spellcheck=false;custom.append(el('b',null,t('自定义敏感词')),input,el('span',null,t('每行一项，区分大小写，按原文精确替换。最多 100 项；仅保留在当前弹窗，不保存。')));
@@ -126,7 +143,22 @@ function redactionDialog(conv){
     store.enabledPacks=[...enabledPacks];
     store.importedTerms=[...importedTerms];
     store.allowHashes=[...allowHashes];
-    syncPersistedRedactionState(store);
+    const saveRes=syncPersistedRedactionState(store);
+    if(!saveRes.ok){
+      persistLocal=false;store.persist=false;persistCb.checked=false;store.storageError=saveRes.error;
+      persistWarn.textContent='⚠️ '+t('本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。');
+      persistWarn.className='redaction-persist-warn is-error';
+      persistWarn.hidden=false;
+    }else if(persistLocal){
+      store.storageError='';
+      persistWarn.textContent='⚠️ '+t('提示：导入词条以明文保存在本浏览器 localStorage 中（上限 {max} 条），共用设备请在使用后点击「一键清空本地缓存」。',{max:MAX_PERSISTED_TERMS})+(saveRes.truncated?t('（已仅保存前 {max} 条）',{max:MAX_PERSISTED_TERMS}):'');
+      persistWarn.className='redaction-persist-warn';
+      persistWarn.hidden=false;
+    }else{
+      persistWarn.textContent=store.storageError?('⚠️ '+t('本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。')):'';
+      persistWarn.className='redaction-persist-warn'+(store.storageError?' is-error':'');
+      persistWarn.hidden=!store.storageError;
+    }
     const activePackCount=packsMeta.filter(p=>enabledPacks.has(p.id)).reduce((sum,p)=>sum+p.count,0);
     dictStats.textContent=t('已启用词条')+': '+(activePackCount+importedTerms.length)+' · '+t('已导入')+': '+importedTerms.length;
     clearImportedBtn.disabled=importedTerms.length===0;
@@ -204,7 +236,7 @@ function redactionDialog(conv){
       }
       case 'clear-imported':importedTerms=[];queue(0);break;
       case 'clear-saved':
-        persistLocal=false;persistCb.checked=false;importedTerms=[];allowHashes=[];
+        persistLocal=false;persistCb.checked=false;importedTerms=[];allowHashes=[];store.storageError='';
         enabledPacks=new Set(packsMeta.filter(p=>p.defaultEnabled).map(p=>p.id));
         queue(0);break;
       case 'allow':{

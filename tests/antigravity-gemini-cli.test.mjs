@@ -191,3 +191,37 @@ test('Gemini CLI replays $set, $patch, $rewindTo, deduplicates toolCalls with Fi
   // Legacy JSON check
   assert.equal(gem.isGeminiCliJson({sessionId:'legacy-1',messages:[{id:'u1',type:'user',content:'hi'},{id:'a1',type:'gemini',content:'hello'}]}),true);
 });
+
+test('Gemini CLI inlineData images are redacted end-to-end and capped by 25MB session budget (#48)',async()=>{
+  const gem=loadGeminiCli();
+  const core=loadWorkerCore();
+  const marker='QQQQBASE64MARKER1234';
+  const jsonl=[
+    {sessionId:'gem-img-1',projectHash:'abc123',startTime:'2026-07-04T10:00:00Z',directories:['/workspace/img-demo']},
+    {id:'u1',type:'user',timestamp:'2026-07-04T10:00:01Z',content:[
+      {text:'check this screenshot'},
+      {inlineData:{mimeType:'image/png',data:marker}}
+    ]},
+    {id:'a1',type:'gemini',timestamp:'2026-07-04T10:00:02Z',content:'Looks good.'}
+  ].map(o=>JSON.stringify(o)).join('\n');
+  assert.equal(gem.isGeminiCliJsonlText(jsonl),true);
+  const parsed=await gem.parseSessionAsync(jsonl,{path:'tmp/img-demo/chats/session-img.jsonl'});
+  const imgBlock=parsed.conversation.chat_messages[0].content.find(b=>b.type==='image');
+  assert.equal(imgBlock.media_type,'image/png');
+  assert.equal(imgBlock.data,marker);
+
+  const redacted=core.redactConversation(parsed.conversation);
+  assert.ok(!JSON.stringify(redacted.conv).includes(marker));
+  assert.ok((redacted.stats['内嵌二进制']||0)>=1);
+  assert.equal(redacted.conv.chat_messages[0].content.find(b=>b.type==='image')._redactedMedia,true);
+
+  const hugeChunk='A'.repeat(13*1024*1024);
+  const budgetJsonl=[
+    {sessionId:'gem-budget-1',projectHash:'abc123',startTime:'2026-07-04T10:00:00Z',directories:['/workspace/img-demo']},
+    {id:'u1',type:'user',timestamp:'2026-07-04T10:00:01Z',content:[{inlineData:{mimeType:'image/png',data:hugeChunk}}]},
+    {id:'u2',type:'user',timestamp:'2026-07-04T10:00:02Z',content:[{inlineData:{mimeType:'image/png',data:hugeChunk}}]}
+  ].map(o=>JSON.stringify(o)).join('\n');
+  const budgeted=await gem.parseSessionAsync(budgetJsonl,{path:'tmp/img-demo/chats/session-budget.jsonl'});
+  assert.ok(budgeted.conversation.importWarnings.some(w=>w.startsWith('gemini_image_budget_exceeded')));
+  assert.equal(budgeted.conversation.chat_messages.filter(m=>m.content.some(b=>b.type==='image')).length,1);
+});

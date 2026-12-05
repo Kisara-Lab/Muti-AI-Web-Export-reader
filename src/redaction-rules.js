@@ -16,9 +16,12 @@ function redactionRules(){
     return previous[b.length];
   }
   function compile(terms){
-    const normalized=terms.map(term=>normalize(term).chars),index=new Map();
-    normalized.forEach((chars,id)=>{if(chars.length<4)return;for(let p=1;p<chars.length;p++){const gram=chars[p-1]+chars[p];if(!index.has(gram))index.set(gram,[]);index.get(gram).push({id,offset:p-1});}});
-    return{normalized,index};
+    const normalized=terms.map(term=>normalize(term).chars),index=new Map(),skipped=[];
+    normalized.forEach((chars,id)=>{
+      if(chars.length<2){skipped.push({id,term:terms[id],length:chars.length,reason:'too_short'});return;}
+      for(let p=1;p<chars.length;p++){const gram=chars[p-1]+chars[p];if(!index.has(gram))index.set(gram,[]);index.get(gram).push({id,offset:p-1});}
+    });
+    return{normalized,index,skipped};
   }
   const rules=[
     {label:'个人姓名',trigger:/(?:我(?:名)?叫|我的名字是|你可以叫我|(?:姓名|真实姓名|名字|联系人(?:姓名)?|收件人(?:姓名)?|收货人(?:姓名)?|寄件人|户主(?:姓名)?|开户人|持卡人(?:姓名)?|法定代表人|投保人|被保险人)[ \t]*(?:是|为|[:：])|\bmy name is[ \t]+|\b(?:contact|recipient|cardholder|full)[ _-]?name[ \t]*[:=][ \t]*)/giu,kind:'name',owned:/我|真实姓名|收件|收货|寄件|户主|开户人|持卡人|法定代表人|投保|被保险|\bmy name|\brecipient|\bcardholder/i},
@@ -79,7 +82,8 @@ function redactionRules(){
                   const candidate=chars.slice(start,end),equal=candidate.join('')===term.join('');
                   const boundary=(!/[a-z0-9]/.test(term[0])||!/[a-z0-9]/i.test(line[a-1]||''))&&(!/[a-z0-9]/.test(term[term.length-1])||!/[a-z0-9]/i.test(line[b]||''));
                   const similarity=equal?1:limit&&boundary?dice(term,candidate):0,edits=equal?0:similarity>=0.85?distance(term,candidate,limit):limit+1;
-                  if(equal||limit&&similarity>=0.85&&edits<=limit)output({start:lineMatch.index+a,end:lineMatch.index+b,label:'自定义敏感词',evidence:'definite',method:equal?'normalized':'similar',edits,similarity,reason:equal?'自定义词归一化等值匹配':'自定义词二元组与编辑距离匹配'});
+                  const shortOk=term.length>=4||boundary;
+                  if((equal&&shortOk)||limit&&similarity>=0.85&&edits<=limit)output({start:lineMatch.index+a,end:lineMatch.index+b,label:'自定义敏感词',evidence:'definite',method:equal?'normalized':'similar',edits,similarity,reason:equal?'自定义词归一化等值匹配':'自定义词二元组与编辑距离匹配'});
                 }
               }
             }

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {marked} from 'marked';
-import hljs from 'highlight.js';
-const core=vm.runInNewContext(fs.readFileSync(new URL('../src/redaction-rules.js',import.meta.url),'utf8')+'\n'+fs.readFileSync(new URL('../src/worker-core.js',import.meta.url),'utf8')+';workerDomainCore()',{marked,hljs,structuredClone,Date,Map,Set,Blob});
+import hljs from '@highlightjs/cdn-assets/es/highlight.js';
+const load=name=>fs.readFileSync(new URL('../src/'+name+'.js',import.meta.url),'utf8');
+const core=vm.runInNewContext(load('export-format')+'\n'+load('redaction-rules')+'\n'+load('worker-core')+';workerDomainCore()',{marked,hljs,URL,structuredClone,Date,Map,Set,Blob});
 core.configure({lang:'en'});
 const root='00000000-0000-4000-8000-000000000000';
 test('reader canceled open preserves previous conversation and malformed tool content is ignored',async()=>{
@@ -63,4 +64,112 @@ test('worker Markdown preserves HTML/link/image security rules',()=>{
 test('quality scans keep repetition, missing-parent and empty-message counts',async()=>{
   const result=await core.quality({messages:[{uuid:'a',sender:'assistant',text:'same'},{uuid:'b',parent_message_uuid:'a',sender:'assistant',text:'same'},{uuid:'c',parent_message_uuid:'missing',sender:'human',content:[]}]},async()=>{});
   assert.equal(result.counts.repeated,1);assert.equal(result.counts.orphan,1);assert.equal(result.counts.empty,1);
+});
+
+test('markdown exports tool_use inputs and tool_result outputs with error indicator (#34)',async()=>{
+  const conv={name:'Tool Test',chat_messages:[
+    {uuid:'u1',sender:'human',created_at:'2026-01-01T00:00:00Z',content:[{type:'text',text:'run'}]},
+    {uuid:'a1',parent_message_uuid:'u1',sender:'assistant',created_at:'2026-01-01T00:00:01Z',content:[
+      {type:'tool_use',name:'bash',input:{cmd:'ls -la'}},
+      {type:'server_tool_use',name:'web_search',input:{q:'query'}},
+      {type:'tool_result',name:'bash',content:'file1\nfile2',is_error:false},
+      {type:'tool_result',name:'lint',content:'syntax error',is_error:true}
+    ]}
+  ]};
+  const md=await core.markdown(conv,'longest',{},async()=>{});
+  assert.ok(md.includes('ls -la'));
+  assert.ok(md.includes('"q": "query"'));
+  assert.ok(md.includes('file1\nfile2'));
+  assert.ok(md.includes('❌'));
+  assert.ok(md.includes('syntax error'));
+});
+
+test('markdown sanitizes URL bookmarks and fences Brain Artifacts / Kimi Plan headings (#44, #46)',async()=>{
+  const conv={
+    name:'Ag # Injected\nHeading',
+    chat_messages:[{uuid:'u1',sender:'human',content:[{type:'text',text:'hi'}]}],
+    antigravityMeta:{
+      brainArtifacts:[{name:'plan\n## Fake',content:'# Embedded Heading\n```\nunclosed fence'}],
+      urlBookmarks:[
+        {title:'A]B\nC',url:'https://example.invalid/path(1)%202',description:'desc\nline2'},
+        {title:'Space URL',url:'https://example.invalid/with space'},
+        {title:'Bad Link',url:'javascript:alert(1)'}
+      ]
+    },
+    kimiCliMeta:{planArtifact:{name:'p#1.md',content:'# Fake Kimi Heading\n````\nunclosed'}}
+  };
+  const md=await core.markdown(conv,'longest',{},async()=>{});
+  assert.ok(!md.includes('javascript:alert'));
+  assert.ok(md.includes('https://example.invalid/path(1)%202'));
+  assert.ok(md.includes('````markdown')||md.includes('`````markdown'));
+  const rendered=marked.parse(md);
+  const links=(rendered.match(/<a /g)||[]).length;
+  assert.equal(links,1);
+  assert.ok(!rendered.includes('<h1>Embedded Heading</h1>'));
+  assert.ok(!rendered.includes('<h1>Fake Kimi Heading</h1>'));
+});
+
+test('behavior and analytics skip malformed JSON records and count malformedLines (#38)',async()=>{
+  const validRaw=JSON.stringify({uuid:'ok-1',chat_messages:[{uuid:'m1',sender:'human',created_at:'2026-01-01T00:00:00Z',content:[{type:'text',text:'hello'}]}]});
+  const badRaw='{"uuid":"broken",';
+  const beh=await core.behavior([{raw:badRaw},{raw:validRaw}],async()=>{});
+  assert.equal(beh.conversations,1);
+  assert.equal(beh.malformedLines,1);
+
+  const analysisCtx=vm.createContext({URL});
+  vm.runInContext(load('analysis-core'),analysisCtx);
+  const analysis=analysisCtx.archiveAnalysisCore();
+  const stats=await analysis.calculateAnalytics(
+    [{raw:badRaw,meta:{uuid:'bad'}},{raw:validRaw,meta:{uuid:'ok-1'}}],
+    r=>JSON.parse(r.raw),
+    [],
+    async()=>{}
+  );
+  assert.equal(stats.conversations,1);
+  assert.equal(stats.malformedLines,1);
+});
+
+test('data worker reset notifies all consumer ports and worker runtime enforces streamTimeoutMs (#42)',async()=>{
+  const posted=[];
+  const sandbox={
+    self:{onmessage:null,postMessage:msg=>posted.push(msg)},
+    archiveAnalysisCore:()=>({calculateProjectIndex:async()=>({}),calculateAnalytics:async()=>({})}),
+    workerDomainCore:()=>core,
+    TextDecoder,TextEncoder,URL,Blob,Map,Set,Array,Object,Promise,performance,setTimeout,clearTimeout
+  };
+  vm.runInNewContext(load('data-worker')+';dataWorkerMain()',sandbox);
+  const ch1=new MessageChannel(),ch2=new MessageChannel();
+  const events1=[],events2=[];
+  ch1.port2.onmessage=e=>events1.push(e.data);
+  ch2.port2.onmessage=e=>events2.push(e.data);
+  ch1.port2.start();ch2.port2.start();
+  sandbox.self.onmessage({data:{type:'ingest',generation:1,requestId:1,payload:JSON.stringify([{uuid:'c1',chat_messages:[]}])}});
+  await new Promise(r=>setTimeout(r,20));
+  sandbox.self.onmessage({data:{type:'recordsConnect',generation:1,requestId:2,payload:{id:'p1',port:ch1.port1}}});
+  sandbox.self.onmessage({data:{type:'recordsConnect',generation:1,requestId:3,payload:{id:'p2',port:ch2.port1}}});
+  await new Promise(r=>setTimeout(r,20));
+  sandbox.self.onmessage({data:{type:'reset',generation:2,requestId:4}});
+  await new Promise(r=>setTimeout(r,30));
+  assert.ok(events1.some(e=>e.type==='sourceChanged'));
+  assert.ok(events2.some(e=>e.type==='sourceChanged'));
+  sandbox.self.onmessage({data:{type:'debugState',generation:2,requestId:5}});
+  await new Promise(r=>setTimeout(r,20));
+  const dbg=posted.find(m=>m.requestId===5)?.result;
+  assert.equal(dbg.consumers,0);
+  ch1.port2.close();ch2.port2.close();
+
+  const rtMessages=[];
+  const rtSandbox={
+    self:{onmessage:null,postMessage:msg=>rtMessages.push(msg)},
+    Error,Number,Promise,performance,setTimeout,clearTimeout
+  };
+  vm.runInNewContext(load('worker-runtime')+';featureWorkerRuntime({configure(){}},async(_t,_p,token)=>{for await(const r of token.records()){}return {done:true};},{streamTimeoutMs:40})',rtSandbox);
+  const rtCh=new MessageChannel();
+  rtSandbox.self.onmessage({data:{type:'init',generation:1,requestId:10,port:rtCh.port1}});
+  rtSandbox.self.onmessage({data:{type:'scan',generation:1,requestId:11}});
+  await new Promise(r=>setTimeout(r,90));
+  const errMsg=rtMessages.find(m=>m.requestId===11);
+  assert.equal(errMsg?.type,'error');
+  assert.match(errMsg?.error||'',/timed out/);
+  rtCh.port2.close();
 });

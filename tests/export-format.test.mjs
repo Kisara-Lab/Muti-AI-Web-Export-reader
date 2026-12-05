@@ -21,3 +21,28 @@ test('memory keeps Unicode metadata, raw source, logical project scope and malfo
   const malformed='---\nname: !execute dangerous\n---\nbody';assert.equal(core.frontmatter(malformed).body,malformed);assert.equal(core.frontmatter(malformed).warning,true);
   assert.throws(()=>core.memory('../escape.md','body'));assert.equal(core.memory('areas/plain.md','no header').body,'no header');
 });
+
+test('frontmatter and memory support YAML literal (|) and folded (>) block scalars (#50)',()=>{
+  const lit='---\nname: t\ndescription: |\n  第一行\n  第二行\ntags: [backend]\n---\n正文';
+  const m=core.memory('memory/t.md',lit);
+  assert.equal(m.warning,false);
+  assert.equal(m.body,'正文');
+  assert.equal(m.fields.description,'第一行\n第二行');
+  assert.deepEqual(Array.from(m.fields.tags),['backend']);
+
+  const folded='---\nname: fold\nsummary: >\n  first line\n  second line\n\n  second para\n    indented line\n---\nBody text';
+  const fm=core.frontmatter(folded);
+  assert.equal(fm.warning,false);
+  assert.equal(fm.body,'Body text');
+  assert.equal(fm.fields.summary,'first line second line\nsecond para\n  indented line');
+
+  const plus='---\nname: plus\nnote: |+\n  keep\n\n---\nok';
+  assert.equal(core.frontmatter(plus).fields.note,'keep\n\n');
+  assert.equal(core.frontmatter(plus).warning,false);
+
+  const nestedBlock='---\nmetadata:\n  detail: |-\n    alpha\n    beta\n---\nAfter';
+  const nb=core.frontmatter(nestedBlock);
+  assert.equal(nb.warning,false);
+  assert.equal(nb.fields['metadata.detail'],'alpha\nbeta');
+  assert.equal(nb.body,'After');
+});

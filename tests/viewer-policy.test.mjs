@@ -51,3 +51,24 @@ test('online and offline parent policies preserve inherited local Artifact scrip
     assert.ok(policy.includes("script-src-attr 'none'"));assert.ok(!policy.includes("'unsafe-eval'"));
   }
 });
+
+test('package.json defines npm test, exact pinned bundled deps, matching viewer meta, and runs all tests (#35, #39, #40)',async()=>{
+  const fs=await import('node:fs/promises');
+  const pkg=JSON.parse(await fs.readFile(new URL('../package.json',import.meta.url),'utf8'));
+  const html=await fs.readFile(new URL('../viewer.html',import.meta.url),'utf8');
+  assert.ok(typeof pkg.scripts?.test==='string'&&pkg.scripts.test.length>0);
+  assert.equal(pkg.name,'multi-ai-web-export-reader');
+  assert.ok(!('highlight.js' in (pkg.devDependencies||{})));
+  for(const dep of ['marked','mermaid','@highlightjs/cdn-assets','jszip']){
+    assert.match(pkg.devDependencies[dep],/^\d+\.\d+\.\d+$/);
+  }
+  const metaMatch=html.match(/<meta name="app-version" content="([^"]+)">/);
+  assert.ok(metaMatch&&metaMatch[1]===pkg.version);
+  const allScripts=Object.values(pkg.scripts).join(' ');
+  const testEntries=await fs.readdir(new URL('.',import.meta.url));
+  for(const entry of testEntries){
+    if(/\.(?:test|spec)\.mjs$/.test(entry)){
+      assert.ok(allScripts.includes('tests/'+entry),'unreferenced test file in package.json: '+entry);
+    }
+  }
+});

@@ -6,8 +6,8 @@ function dataWorkerMain(){
   const shared=archiveAnalysisCore();
   const consumers=new Set();let auxiliaryRecords=[],largestImportChunk=0;
   let analyticsPort=null,analyticsStream=null,importPort=null;
-  function closeRecordPort(state){state.port.postMessage({type:'sourceChanged',generation,requestId:state.stream?.requestId});state.port.close();consumers.delete(state);}
-  function closeAnalyticsPort(){analyticsStream=null;if(analyticsPort){for(const state of consumers)if(state.port===analyticsPort)closeRecordPort(state);analyticsPort.close();}analyticsPort=null;}
+  function closeRecordPort(state){try{state.port.postMessage({type:'sourceChanged',generation,requestId:state.stream?.requestId});}catch{}try{state.port.close();}catch{}consumers.delete(state);}
+  function closeAnalyticsPort(){analyticsStream=null;if(analyticsPort){for(const state of [...consumers])if(state.port===analyticsPort)closeRecordPort(state);try{analyticsPort.close();}catch{}}analyticsPort=null;}
   function connectRecords(port,id){
     const state={port,id,stream:null};consumers.add(state);
     port.onmessage=event=>{
@@ -143,7 +143,7 @@ function dataWorkerMain(){
   const responseGeneration=request=>Number(request.generation)||generation;
   const reply=(request,result)=>(request._port||self).postMessage({requestId:request.requestId,generation:responseGeneration(request),type:'result',result});
   const fail=(request,error)=>(request._port||self).postMessage({requestId:request.requestId,generation:responseGeneration(request),type:'error',error:error?.message||String(error)});
-  function reset(nextGeneration){closeAnalyticsPort();for(const state of consumers)state.port.close();consumers.clear();auxiliaryRecords=[];largestImportChunk=0;searchPromise=null;generation=Number(nextGeneration)||generation+1;records=[];byUuid=new Map();decoder=null;textChunks=[];searchIndex=null;parsedCache.clear();}
+  function reset(nextGeneration){closeAnalyticsPort();for(const state of [...consumers])closeRecordPort(state);consumers.clear();auxiliaryRecords=[];largestImportChunk=0;searchPromise=null;generation=Number(nextGeneration)||generation+1;records=[];byUuid=new Map();decoder=null;textChunks=[];searchIndex=null;parsedCache.clear();}
   function cacheDb(){return new Promise((resolve,reject)=>{if(!self.indexedDB){resolve(null);return;}const request=indexedDB.open(CACHE_DB,1);request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(CACHE_STORE))db.createObjectStore(CACHE_STORE);};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
   async function cacheGet(key){const db=await cacheDb();if(!db)return null;try{return await new Promise((resolve,reject)=>{const request=db.transaction(CACHE_STORE,'readonly').objectStore(CACHE_STORE).get(key);request.onsuccess=()=>resolve(request.result||null);request.onerror=()=>reject(request.error);});}finally{db.close();}}
   async function cachePut(key,value){const db=await cacheDb();if(!db)return false;try{await new Promise((resolve,reject)=>{const transaction=db.transaction(CACHE_STORE,'readwrite');transaction.objectStore(CACHE_STORE).put(value,key);transaction.oncomplete=()=>resolve();transaction.onerror=()=>reject(transaction.error);transaction.onabort=()=>reject(transaction.error||new Error('cache transaction aborted'));});return true;}finally{db.close();}}
@@ -190,7 +190,7 @@ function dataWorkerMain(){
           }
           record.meta.source=stage.filename;record.meta._sourcePackage=stage.id;next.set(record.meta.uuid,record);additions.push(record);
         }
-        records=records.concat(additions);byUuid=next;for(const id of accounts)archiveAccounts.add(id);packageIds.add(stage.id);packageStage=null;contentRevision++;searchIndex=null;searchPromise=null;parsedCache.clear();closeAnalyticsPort();for(const consumer of consumers)closeRecordPort(consumer);
+        records=records.concat(additions);byUuid=next;for(const id of accounts)archiveAccounts.add(id);packageIds.add(stage.id);packageStage=null;contentRevision++;searchIndex=null;searchPromise=null;parsedCache.clear();closeAnalyticsPort();for(const consumer of [...consumers])closeRecordPort(consumer);
         reply(request,{...ingestSummary(false),revision:contentRevision,conflicts});return;
       }
       if(request.type==='reset'){
@@ -214,7 +214,7 @@ importPort?.close();importPort=null;reset(request.generation);reply(request,{ok:
         records=cached.records;byUuid=new Map(records.map(record=>[record.meta.uuid,record]));searchIndex=cached.searchIndex?new Map(cached.searchIndex):null;parsedCache.clear();reply(request,{hit:true,...ingestSummary(true)});return;
       }
       if(request.type==='cacheStore'){const key=request.payload?.key;if(!key)throw new Error('cache key missing');reply(request,{stored:await cachePut(key,{schema:CACHE_SCHEMA,createdAt:Date.now(),records,searchIndex:searchIndex?[...searchIndex]:null})});return;}
-      if(request.type==='recordsDisconnect'){for(const state of consumers)if(state.id===request.payload.id){state.port.close();consumers.delete(state);}reply(request,{ok:true});return;}
+      if(request.type==='recordsDisconnect'){for(const state of [...consumers])if(state.id===request.payload.id){try{state.port.close();}catch{}consumers.delete(state);}reply(request,{ok:true});return;}
       if(request.type==='recordsConnect'){connectRecords(request.payload.port,request.payload.id);reply(request,{ok:true});return;}
       if(request.type==='auxiliary'||request.type==='auxiliaryTexts'){
         const core=workerDomainCore();core.configure(request.context);const values=request.type==='auxiliaryTexts'?core.parseDesignExports(request.payload||[]):request.payload||[];

@@ -96,3 +96,36 @@ test('perplexity format parses inlineStr and sharedStrings XLSX workbook sheets'
   assert.equal(parsed.projects[0].uuid,'perplexity:col:9001');
   assert.equal(parsed.projects[0].name,'Synthetic Space');
 });
+
+test('perplexity format resolves swapped XLSX sheets via workbook.xml.rels r:id and reports warnings (#49)',()=>{
+  const pplx=loadPerplexity();
+  const workbookXml='<workbook><sheets><sheet sheetId="3" name="User Profile" r:id="rId3"/><sheet sheetId="1" name="User Preferences" r:id="rId1"/><sheet sheetId="4" name="Collections &amp; Shared Content" r:id="rId4"/><sheet sheetId="2" name="Account Information" r:id="rId2"/><sheet sheetId="5" name="Chart Sheet" r:id="rId5"/><sheet sheetId="6" name="Missing Sheet" r:id="rId6"/></sheets></workbook>';
+  const relsXml='<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="./worksheets/sheet3.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="../xl/worksheets/sheet4.xml"/><Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet" Target="chartsheets/sheet1.xml"/></Relationships>';
+  const sheet1='<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>USER_ID</t></is></c></row><row r="2"><c r="A2" t="n"><v>111111</v></c></row></sheetData></worksheet>';
+  const sheet2='<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>NAME</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Reordered Name</t></is></c></row></sheetData></worksheet>';
+  const sheet3='<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>USER_ID</t></is></c><c r="B1" t="inlineStr"><is><t>USERNAME</t></is></c></row><row r="2"><c r="A2" t="n"><v>999999</v></c><c r="B2" t="inlineStr"><is><t>correct_profile</t></is></c></row></sheetData></worksheet>';
+  const sheet4='<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>COLLECTION_ID</t></is></c><c r="B1" t="inlineStr"><is><t>TITLE</t></is></c></row><row r="2"><c r="A2" t="n"><v>77</v></c><c r="B2" t="inlineStr"><is><t>Rel Space</t></is></c></row></sheetData></worksheet>';
+  const parsed=pplx.parseWorkbook({
+    workbookXml,
+    relsXml,
+    sheets:{
+      'xl/worksheets/sheet1.xml':sheet1,
+      'xl/worksheets/sheet2.xml':sheet2,
+      'xl/worksheets/sheet3.xml':sheet3,
+      'xl/worksheets/sheet4.xml':sheet4
+    }
+  });
+  assert.deepEqual([...parsed.accounts],['perplexity:999999']);
+  assert.equal(parsed.users[0].username,'correct_profile');
+  assert.equal(parsed.users[0].full_name,'Reordered Name');
+  assert.equal(parsed.projects[0].name,'Rel Space');
+  assert.ok(parsed.warnings.includes('xlsx_non_worksheet_skipped:Chart Sheet'));
+  assert.ok(parsed.warnings.includes('xlsx_sheet_unmapped:Missing Sheet'));
+
+  const mismatch=pplx.parseWorkbook({
+    workbookXml:'<workbook><sheets><sheet name="User Profile" sheetId="1"/><sheet name="Other" sheetId="2"/></sheets></workbook>',
+    sheets:{'xl/worksheets/sheet1.xml':'<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>FOO</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>bar</t></is></c></row></sheetData></worksheet>'}
+  });
+  assert.ok(mismatch.warnings.includes('xlsx_sheet_count_mismatch:2:1'));
+  assert.ok(mismatch.warnings.includes('xlsx_sheet_unmapped:Other'));
+});

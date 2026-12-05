@@ -8,7 +8,7 @@ function readerWorkerMain(){
   featureWorkerRuntime(core,async(type,payload,token)=>{
     if(type==='open'){
       let next=payload.conversation||null;
-      if(!next)for await(const record of token.records([payload.uuid])){next=JSON.parse(record.raw);if(record.meta._sourcePackage)next._sourcePackage=record.meta._sourcePackage;break;}
+      if(!next)for await(const record of token.records([payload.uuid])){next=core.safeParseRecord(record.raw);if(next&&record.meta._sourcePackage)next._sourcePackage=record.meta._sourcePackage;break;}
       if(!next)throw new Error('Conversation not found');
       // Result blocks may omit names; resolve only explicit tool IDs, never infer from JSON shape.
       const quizTools=new Map();

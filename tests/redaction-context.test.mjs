@@ -60,7 +60,8 @@ test('normalization maps fullwidth, separators and zero widths to original Unico
   const options={customTerms:['AlphaPerson'],customSimilarity:true};
   const result=run(input,options);assert.equal(result.total,3);assert.equal(body(result),'🙂 [REDACTED:自定义敏感词] / [REDACTED:自定义敏感词] / [REDACTED:自定义敏感词] 🙂');
   assert.equal(run(input,{customTerms:['AlphaPerson']}).total,0);
-  assert.equal(run('ａｂｃ abc',{customTerms:['abc'],customSimilarity:true}).total,1);
+  assert.equal(run('ａｂｃ abc',{customTerms:['abc'],customSimilarity:true}).total,2);
+  assert.equal(run('ａｂｃx abc',{customTerms:['abc'],customSimilarity:true}).total,1);
   assert.equal(run('ＡＢＣＤ ABCD abce',{customTerms:['abcd'],customSimilarity:true}).total,2);
   assert.equal(run('ab\ncd',{customTerms:['abcd'],customSimilarity:true}).total,0);
   assert.equal(run('a'+' '.repeat(513)+'bcd',{customTerms:['abcd'],customSimilarity:true}).total,0);
@@ -116,4 +117,16 @@ test('all four option combinations share preview/export counts across every text
     assert.equal(result.total,(includeContextCandidates?5:0)+(customSimilarity?3:0));assert.equal(result.candidateTotal,includeContextCandidates?0:5);
     assert.ok(!JSON.stringify(preview).includes('星河'));
   }
+});
+
+test('2-3 char CJK custom terms and compile().skipped work with normalization (#41)',()=>{
+  const compiled=rules.compile(['a','张三','王小明']);
+  assert.equal(compiled.skipped.length,1);
+  assert.equal(compiled.skipped[0].term,'a');
+  const zhang=run('请联系 张三 或 张\u200b三 处理。',{customTerms:['张三'],customSimilarity:true});
+  assert.equal(zhang.total,2);
+  assert.equal(body(zhang),'请联系 [REDACTED:自定义敏感词] 或 [REDACTED:自定义敏感词] 处理。');
+  const wang=run('负责人：王小明，副本 王\u200b小\u200b明。',{customTerms:['王小明'],customSimilarity:true});
+  assert.equal(wang.total,2);
+  assert.ok(!body(wang).includes('王'));
 });

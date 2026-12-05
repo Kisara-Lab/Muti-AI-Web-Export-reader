@@ -218,13 +218,16 @@ function kimiCliExportCore(){
     'context.undone'
   ]);
 
+  // Eagerly parse the first 500 non-empty lines, then continue scanning later lines that match
+  // Kimi signature substrings so long pure-chat sessions with trailing _checkpoint/_usage still detect.
   function isKimiContextJsonlText(text){
     const lines=String(text||'').replace(/^\uFEFF/,'').split(/\r?\n/);
     let checked=0;
     for(const raw of lines){
       const s=raw.trim();
       if(!s)continue;
-      if(++checked>40)break;
+      checked++;
+      if(checked>500&&!s.includes('_system_prompt')&&!s.includes('_checkpoint')&&!s.includes('_usage')&&!s.includes('"think"')&&!s.includes('tool_calls'))continue;
       try{
         const obj=JSON.parse(s);
         if(!obj||typeof obj!=='object'||Array.isArray(obj))continue;
@@ -243,7 +246,8 @@ function kimiCliExportCore(){
     for(const raw of lines){
       const s=raw.trim();
       if(!s)continue;
-      if(++checked>40)break;
+      checked++;
+      if(checked>500&&!s.includes('"type"')&&!s.includes('"jsonrpc"'))continue;
       try{
         const obj=JSON.parse(s);
         if(!obj||typeof obj!=='object'||Array.isArray(obj))continue;
@@ -302,9 +306,26 @@ function kimiCliExportCore(){
   }
 
   function* convertSessionSteps(input,opts={}){
-    const cfg=typeof input==='string'?{contextText:isKimiContextJsonlText(input)?input:'',wireText:isKimiWireJsonlText(input)?input:''}:(input||{});
-    const filePath=string(opts.path||cfg.path||'').replace(/\\/g,'/');
     const warnings=[];
+    let cfg;
+    if(typeof input==='string'){
+      const isCtx=isKimiContextJsonlText(input),isWire=isKimiWireJsonlText(input);
+      if(!isCtx&&!isWire){
+        warnings.push('kimi_detect_failed: no Kimi context or wire signature matched');
+        let hasPlainChatJsonl=false,scanned=0;
+        for(const raw of String(input).replace(/^\uFEFF/,'').split(/\r?\n/)){
+          const s=raw.trim();if(!s||s[0]!=='{')continue;
+          if(++scanned>200)break;
+          try{const o=JSON.parse(s);if(o&&(o.role==='user'||o.role==='assistant')){hasPlainChatJsonl=true;break;}}catch{}
+        }
+        cfg={contextText:hasPlainChatJsonl?input:'',wireText:''};
+      }else{
+        cfg={contextText:isCtx?input:'',wireText:isWire?input:''};
+      }
+    }else{
+      cfg=input||{};
+    }
+    const filePath=string(opts.path||cfg.path||'').replace(/\\/g,'/');
     const logInfo=opts.logInfo||cfg.logInfo||null;
     const configSafe=opts.configSafe||cfg.configSafe||{};
     const stateObj=cfg.stateObj||(()=>{try{return cfg.stateText?JSON.parse(cfg.stateText):null;}catch{return null;}})()||{};

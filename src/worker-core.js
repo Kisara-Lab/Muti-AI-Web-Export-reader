@@ -25,6 +25,17 @@ function parseDesignExports(texts){const out=[];for(const text of texts||[]){try
 
 
 const list=value=>Array.isArray(value)?value:[];
+const exportFmt=typeof exportFormatCore==='function'?exportFormatCore():null;
+const safeMdUrl=exportFmt?.safeMarkdownUrl||(value=>{const raw=String(value||'').trim();if(!raw||/[\u0000-\u0020\u007f]/.test(raw))return '';try{const url=new URL(raw);return /^https?:$/i.test(url.protocol)&&!url.username&&!url.password?url.href:'';}catch{return '';}});
+const escapeMd=exportFmt?.escapeMarkdownText||(value=>String(value??'').replace(/[\\`*{}\[\]<>_!|]/g,'\\$&').replace(/[\r\n]+/g,' '));
+const escapeMdHeading=exportFmt?.escapeMarkdownHeading||(value=>String(value??'').replace(/[\r\n]+/g,' ').trim().replace(/[\\`#[\]<>()]/g,'\\$&'));
+const mdLink=exportFmt?.formatMarkdownLink||((label,url)=>{const href=safeMdUrl(url);return href?'['+escapeMd(label||href)+'](<'+href.replace(/[<>]/g,encodeURIComponent)+'>)':escapeMd(label||'');});
+const formatFence=exportFmt?.formatMarkdownFence||((content,lang='')=>{const body=String(content??'');let maxRun=3;for(const match of body.matchAll(/`+/g))if(match[0].length>maxRun)maxRun=match[0].length;const fence='`'.repeat(maxRun+1),safeLang=String(lang||'').replace(/[^a-zA-Z0-9_+-]/g,'');return fence+safeLang+'\n'+body+(body&&!body.endsWith('\n')?'\n':body?'':'\n')+fence;});
+function safeParseRecord(raw){
+  if(raw&&typeof raw==='object')return raw;
+  if(typeof raw!=='string')return null;
+  try{const parsed=JSON.parse(raw.replace(/^\uFEFF/,''));return parsed&&typeof parsed==='object'?parsed:null;}catch{return null;}
+}
 const t=(key,vars)=>{let value=currentLang==='en'?(labels[key]||key):key;if(vars)for(const [k,v]of Object.entries(vars))value=value.replaceAll('{'+k+'}',String(v));return value;};
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const escAttr=s=>esc(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -174,6 +185,66 @@ function* redactText(text,state,path,style,strict=false){
     if(hasEq&&text.indexOf('_authToken')!==-1)scan(/(\/\/[^\s"'<>]+\/:_authToken=)([^\s"'<>]+)/g,m=>add(m.index+m[1].length,m.index+m[0].length,'认证凭据','npm 配置令牌'));
     if(text.indexOf('"auth"')!==-1)scan(/("auth"\s*:\s*")([A-Za-z0-9+/=]{16,})(")/g,m=>add(m.index+m[1].length,m.index+m[1].length+m[2].length,'认证凭据','容器仓库认证凭据'));
   }
+  const isPlaceholderVal=v=>!!(dictCore&&dictCore.PLACEHOLDER_VALUES.has(String(v||'').trim().toLowerCase()));
+  if(/(?:^|[;&|(\s`"'])-/m.test(text)){
+    const cliPassCmdRe=/(?:^|[;&|(\n`"'])[ \t]*(?:sudo[ \t]+)?(?:mysqldump|mysql|mariadb-dump|mariadb|sshpass|(?:docker|podman|nerdctl)[ \t]+login|mongo(?:sh|dump|restore|export|import)?|7z|unzip|zip|mosquitto_(?:pub|sub))\b[^\r\n;&|`]+/gi;
+    scan(cliPassCmdRe,cmdMatch=>{
+      const seg=cmdMatch[0],segBase=cmdMatch.index;
+      const pRe=/(?<=[ \t])-p(?:([ \t]*)(?:"([^"\r\n]+)"|'([^'\r\n]+)')|([ \t]+)([^\s"'<>-]+[^\s"'<>]*)|([^\s"'<>=-][^\s"'<>]*))/g;
+      for(const pm of seg.matchAll(pRe)){
+        const val=pm[2]??pm[3]??pm[5]??pm[6];
+        if(!val||isPlaceholderVal(val))continue;
+        const spaced=!!(pm[4]||(pm[1]&&pm[1].length));
+        if(pm[5]&&/^\d{1,5}(?::\d{1,5})?$/.test(pm[5]))continue;
+        if(spaced&&pm[5]&&/^(?:all|true|false|yes|no)$/i.test(pm[5]))continue;
+        const valOff=pm[0].lastIndexOf(val);
+        if(valOff>0){const s=segBase+pm.index+valOff;add(s,s+val.length,'凭据或令牌','命令行密码参数');}
+      }
+    });
+    const redisCmdRe=/(?:^|[;&|(\n`"'])[ \t]*(?:sudo[ \t]+)?(?:redis-cli|valkey-cli)\b[^\r\n;&|`]+/gi;
+    scan(redisCmdRe,cmdMatch=>{
+      const seg=cmdMatch[0],segBase=cmdMatch.index;
+      const aRe=/(?<=[ \t])(?:-a(?:[ \t]*)|--pass(?:[ \t]+|=))(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"'<>=-][^\s"'<>]*))/g;
+      for(const am of seg.matchAll(aRe)){
+        const val=am[1]??am[2]??am[3];
+        if(!val||isPlaceholderVal(val))continue;
+        const valOff=am[0].lastIndexOf(val);
+        if(valOff>0){const s=segBase+am.index+valOff;add(s,s+val.length,'凭据或令牌','命令行密码参数');}
+      }
+      const inlineAuthRe=/(?<=[ \t])AUTH[ \t]+(?:"([^"\r\n]{4,128})"|'([^'\r\n]{4,128})'|([^\s"'<>-]{4,128}))(?:[ \t]+(?:"([^"\r\n]{4,128})"|'([^'\r\n]{4,128})'|([^\s"'<>-]{4,128})))?/g;
+      for(const am of seg.matchAll(inlineAuthRe)){
+        const second=am[4]??am[5]??am[6],first=am[1]??am[2]??am[3],target=second??first;
+        const unquoted=second?am[6]:am[3];
+        if(!target||isPlaceholderVal(target))continue;
+        if(unquoted&&(unquoted.length<6||/^(?:REQUIRED|FAILED|SUCCESS|ERROR|PLAIN|LOGIN|CRAM-MD5|XOAUTH2|BEARER|BASIC|NONE|OK|TOKEN)$/.test(unquoted)))continue;
+        const valOff=am[0].lastIndexOf(target);
+        if(valOff>0){const s=segBase+am.index+valOff;add(s,s+target.length,'认证凭据','命令认证口令');}
+      }
+    });
+    scan(/(?<=[ \t])(?:-[uU]|--(?:proxy-)?user)(?:[ \t]+|=)(?:"([^"\r\n:]+:[^"\r\n]+)"|'([^'\r\n:]+:[^'\r\n]+)'|([^\s:"'<>=-][^\s:"'<>]*:[^\s"'<>]+))/g,m=>{
+      const val=m[1]??m[2]??m[3];if(!val)return;
+      const idx=val.indexOf(':'),userPart=val.slice(0,idx),passPart=val.slice(idx+1);
+      if(!userPart||!passPart||passPart.startsWith('//')||isPlaceholderVal(passPart))return;
+      const valOff=m[0].lastIndexOf(val);
+      if(valOff>0){const s=m.index+valOff;add(s,s+val.length,'认证凭据','命令行基本认证凭据');}
+    });
+    scan(/(?<=[ \t])--(?:password|passwd|passphrase|pass|secret|token|api-key)[ \t]+(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"'<>=-][^\s"'<>]*))/gi,m=>{
+      const val=m[1]??m[2]??m[3];if(!val||isPlaceholderVal(val))return;
+      const valOff=m[0].lastIndexOf(val);
+      if(valOff>0){const s=m.index+valOff;add(s,s+val.length,'凭据或令牌','命令行密码参数');}
+    });
+  }
+  if(text.includes('AUTH')){
+    const authLineRe=/(?:^|[\n`|"'])[ \t]*(?:[>$#][ \t]*|[\d.:]+>[ \t]*)?AUTH[ \t]+(?:"([^"\r\n]{4,128})"|'([^'\r\n]{4,128})'|([^\s"'<>`|;]{4,128}))(?:[ \t]+(?:"([^"\r\n]{4,128})"|'([^'\r\n]{4,128})'|([^\s"'<>`|;]{4,128})))?[ \t]*(?=$|[\r\n`|"';#])/gm;
+    scan(authLineRe,m=>{
+      const second=m[4]??m[5]??m[6],first=m[1]??m[2]??m[3],target=second??first;
+      const unquoted=second?m[6]:m[3];
+      if(!target||isPlaceholderVal(target))return;
+      if(unquoted&&(unquoted.length<6||/^(?:REQUIRED|FAILED|SUCCESS|ERROR|PLAIN|LOGIN|CRAM-MD5|XOAUTH2|BEARER|BASIC|NONE|OK|TOKEN|HEADER|USER|METHOD|TYPE|MODE|CONFIG|SERVICE|CLIENT|SERVER)$/.test(unquoted)))return;
+      const valOff=m[0].lastIndexOf(target);
+      if(valOff>0){const s=m.index+valOff;add(s,s+target.length,'认证凭据','命令认证口令');}
+    });
+  }
   const connections=spans.filter(s=>s.label==='连接凭据').sort((a,b)=>a.start-b.start);let connectionIndex=0;
   const hasAt=text.indexOf('@')!==-1;
   for(const [label,re,validate]of [...SENSITIVE_PATTERNS,...(strict?STRICT_SENSITIVE_PATTERNS:[])]){
@@ -212,7 +283,25 @@ function* redactionSteps(conv,state,style,strict){
         value._redactedMedia=true;
         for(const binaryKey of ['data','data_url','source'])if(value[binaryKey]!=null){const raw=typeof value[binaryKey]==='string'?value[binaryKey]:JSON.stringify(value[binaryKey]);addRedactionFinding(state,'内嵌二进制',raw,path,'二进制内容不做 OCR，安全导出移除原始数据');value[binaryKey]=redactionToken('内嵌二进制',raw,style,state);}
       }
-      if(value.type==='image'&&value.source){addRedactionFinding(state,'内嵌二进制',JSON.stringify(value.source),path,'二进制内容不做 OCR，安全导出移除原始数据');value.source={type:'redacted'};}
+      if(value.type==='image'){
+        value._redactedMedia=true;
+        for(const binaryKey of ['data','data_url']){
+          if(value[binaryKey]!=null&&value[binaryKey]!==''){
+            const raw=typeof value[binaryKey]==='string'?value[binaryKey]:JSON.stringify(value[binaryKey]);
+            addRedactionFinding(state,'内嵌二进制',raw,path,'二进制内容不做 OCR，安全导出移除原始数据');
+            value[binaryKey]=redactionToken('内嵌二进制',raw,style,state);
+          }
+        }
+        if(typeof value.url==='string'&&/^(?:data:|blob:)/i.test(value.url.trim())){
+          addRedactionFinding(state,'内嵌二进制',value.url,path,'二进制内容不做 OCR，安全导出移除原始数据');
+          value.url=redactionToken('内嵌二进制',value.url,style,state);
+        }
+        if(value.source!=null){
+          const raw=typeof value.source==='string'?value.source:JSON.stringify(value.source);
+          addRedactionFinding(state,'内嵌二进制',raw,path,'二进制内容不做 OCR，安全导出移除原始数据');
+          value.source={type:'redacted'};
+        }
+      }
       const entries=Object.keys(value);for(let i=entries.length-1;i>=0;i--){
         let k=entries[i];const safeKey=REDACTION_PATH_KEYS.has(k)?'.'+k:'[field]',p=Array.isArray(value)?path+'['+k+']':path+safeKey;
         if(!Array.isArray(value)&&!REDACTION_PATH_KEYS.has(k)&&!SECRET_KEY.test(k)){const replacement=yield* redactText(k,state,p,style,strict);if(replacement!==k){let renamed=replacement,n=1;while(Object.hasOwn(value,renamed))renamed=replacement+'_'+n++;Object.defineProperty(value,renamed,{value:value[k],writable:true,enumerable:true,configurable:true});delete value[k];k=renamed;}}
@@ -245,7 +334,7 @@ function redactConversation(conv,style='standard',strict=false,options={}){const
     return {counts,issues};
   }
   async function behavior(records,checkpoint){
-    const out={conversations:0,messages:0,tools:0,toolResults:0,paired:0,unpairedUse:0,unpairedResult:0,errors:0,approvals:0,mcp:0,structured:0,hiddenResults:0,thinking:0,thinkingHidden:0,thinkingTruncated:0,thinkingCutoff:0,thinkingSummary:0,thinkingSigned:0,thinkingDurationMs:0,quality:{refusal:0,fallback:0,latency:0,empty:0,truncated:0},examples:[]};
+    const out={conversations:0,messages:0,malformedLines:0,tools:0,toolResults:0,paired:0,unpairedUse:0,unpairedResult:0,errors:0,approvals:0,mcp:0,structured:0,hiddenResults:0,thinking:0,thinkingHidden:0,thinkingTruncated:0,thinkingCutoff:0,thinkingSummary:0,thinkingSigned:0,thinkingDurationMs:0,quality:{refusal:0,fallback:0,latency:0,empty:0,truncated:0},examples:[]};
     const cc={sessions:0,subagentSessions:0,agentTypes:{},models:{},telemetry:{recordTypes:{},attachmentTypes:{},apiRequests:0,querySources:{},efforts:{},thinkingConfigs:{},betas:{},cacheControlBreakpoints:0},refusals:{stopRefusal:0,syntheticErrors:0,safeguardNotices:0,noFallback:0,apiErrors:0,userInterrupts:0,categories:{}},fallbacks:{modelSwaps:{},modelSwapCount:0,fallbackCreditRequests:0,noFallbackCount:0},interceptors:{serverClassifierRequests:0,serverClassifierRefusals:0,autoModeDenials:0,autoModeRules:{},hookBlocks:0,stopHooksPrevented:0,hookErrors:0,manualDenials:0,autoModeProfiles:{},modes:{},permissionModes:{}},efficiency:{totalCostUSD:0,costSessions:0,inputTokens:0,outputTokens:0,cacheReadTokens:0,cacheCreateTokens:0,linesAdded:0,linesRemoved:0,apiDurationMs:0,apiNoRetryMs:0,retryOverheadMs:0,toolDurationMs:0,totalDurationMs:0},compaction:{boundaries:0,microBoundaries:0,preTokensSum:0,preTokensMax:0,preTokensCount:0,queuedPrompts:0},events:[]};
     const ag={sessions:0,brainOnlySessions:0,models:{},transcriptSources:{},totalSteps:0,truncatedSteps:0,runningSteps:0,errorSteps:0,maxPlannerStreak:0,runawaySessions:0,notifyGates:0,taskBoundaryCount:0,subagentSpawns:0,pbSkipped:0,artifactsCount:0,bookmarksCount:0,phases:{PLANNING:0,EXECUTION:0,VERIFICATION:0,OTHER:0},tokens:{input:0,output:0,cached:0,total:0},toolCounts:{},toolErrorCounts:{},events:[]};
     const gem={sessions:0,subagentSessions:0,models:{},rewindCount:0,patchCount:0,setCount:0,filesModifiedCount:0,toolStatusCounts:{success:0,error:0,cancelled:0,awaiting_approval:0,other:0},toolNameCounts:{},tokens:{input:0,output:0,cached:0,thoughts:0,tool:0,total:0},events:[]};
@@ -254,7 +343,7 @@ function redactConversation(conv,style='standard',strict=false,options={}){const
     const mergeMap=(target,src)=>{if(!src||typeof src!=='object')return;for(const [k,v]of Object.entries(src))if(typeof v==='number'&&Number.isFinite(v))target[k]=(target[k]||0)+v;};
     const stable=value=>{if(Array.isArray(value))return value.map(stable);if(value&&typeof value==='object'){const result={};for(const key of Object.keys(value).sort())result[key]=stable(value[key]);return result;}return value;},different=(a,b)=>JSON.stringify(stable(a))!==JSON.stringify(stable(b));
     const uses=new Map(),results=new Map(),refusal=/(?:我(?:不能|无法|不可以|不会)(?:帮助|协助|提供|执行|生成|完成)|抱歉[^。！？\n]{0,40}(?:不能|无法)|\b(?:can't|cannot|won't|unable to)\s+(?:help|assist|provide|comply|create|generate|do that)\b)/iu,fallback=/(?:当前模型|这个模型|能力受限|降级模式|只能提供[^。！？\n]{0,18}(?:概括|一般性信息|高层次建议))|\b(?:as an ai|language model|model limitation|not available in this mode)\b/iu;
-    for await(const record of records){out.conversations++;const conversation=JSON.parse(record.raw),messages=list(conversation.chat_messages);out.messages+=messages.length;
+    for await(const record of records){const conversation=safeParseRecord(record?.raw);if(!conversation){out.malformedLines++;continue;}out.conversations++;const messages=list(conversation.chat_messages);out.messages+=messages.length;
       if(conversation.sourcePlatform==='codex'){
         codex.sessions++;const meta=conversation.codexMeta||{},tel=conversation.codexTelemetry||{};
         if(meta.parentThreadId||meta.agentPath||meta.agentNickname)codex.subagentSessions++;
@@ -367,12 +456,34 @@ function redactConversation(conv,style='standard',strict=false,options={}){const
     for(const id of uses.keys())if(results.has(id))out.paired++;else out.unpairedUse++;for(const id of results.keys())if(!uses.has(id))out.unpairedResult++;return out;
   }
 
+function formatToolUseMd(b){
+  let out='> ⚙ '+t('工具调用')+': `'+escapeMd(b.name||'unknown')+'`'+(b.message?' — '+escapeMd(b.message):'')+'\n\n';
+  if(b.input&&typeof b.input==='object'&&Object.keys(b.input).length){
+    let inputJson='';
+    try{inputJson=JSON.stringify(b.input,null,2);}catch{inputJson=String(b.input);}
+    if(inputJson.length>32768)inputJson=inputJson.slice(0,32768)+'\n... [truncated]';
+    out+='<details>\n<summary>'+t('工具输入')+'</summary>\n\n'+formatFence(inputJson,'json')+'\n\n</details>\n\n';
+  }
+  return out;
+}
+function formatToolResultMd(b){
+  const icon=b.is_error?'❌':'✅';
+  const name=b.name?': `'+escapeMd(b.name)+'`':'';
+  let out='> '+icon+' '+t('工具结果')+name+(b.is_error?' ('+t('错误')+')':'')+'\n\n';
+  const raw=typeof b.content==='string'?b.content:Array.isArray(b.content)?b.content.map(x=>typeof x==='string'?x:(x&&typeof x==='object'&&typeof x.text==='string'?x.text:JSON.stringify(x))).join('\n'):typeof b.text==='string'?b.text:(b.content&&typeof b.content==='object'?JSON.stringify(b.content,null,2):'');
+  if(raw){
+    const body=raw.length>32768?raw.slice(0,32768)+'\n... [truncated]':raw;
+    out+='<details>\n<summary>'+t('工具输出')+'</summary>\n\n'+formatFence(body,'text')+'\n\n</details>\n\n';
+  }
+  return out;
+}
+
 async function markdown(conv,mode,choices,checkpoint){  // Build linear thread (same logic as renderMessages)
   const msgs=conv.chat_messages||[];
   const linear=tree(conv,mode,choices).messages.flatMap(message=>message._warning?[message._warning,message]:[message]); // 与当前浏览模式保持一致
   const msgCount=linear.filter(m=>m&&!m._divider).length;
 
-  let md='# '+((conv.name||t('对话')).replace(/[<>]/g,''))+'\n\n';
+  let md='# '+escapeMdHeading(conv.name||t('对话'))+'\n\n';
   md+='> '+t('创建时间')+': '+fmtDate(conv.created_at)+' · '+t('更新时间')+': '+fmtDate(conv.updated_at)+' · '+t('消息数')+': '+msgCount+'\n\n';
   if(conv.summary)md+='## '+t('摘要')+'\n\n'+conv.summary+'\n\n---\n\n';
   md+='## '+t('对话内容')+'\n\n';
@@ -385,17 +496,21 @@ async function markdown(conv,mode,choices,checkpoint){  // Build linear thread (
     md+=role+' · '+fmtTime(msg.created_at)+'\n\n';
     // Attachments
     for(const att of[...(msg.attachments||[]),...(msg.files||[])]){
-      md+='> 📎 '+t('附件')+': '+(att.file_name||att.name||t('文件'))+'\n\n';
+      md+='> 📎 '+t('附件')+': '+escapeMd(att.file_name||att.name||t('文件'))+'\n\n';
     }
     // Content blocks
     const content=msg.content||[];
     let hasContent=false;
     for(const b of content){
       if(!b||typeof b!=='object')continue;
-      if(b.type==='text'){md+=(b.text||'')+'\n\n';hasContent=true;}
+      if(b.type==='text'){
+        md+=(b.text||'')+'\n\n';
+        if(Array.isArray(b.gptViews)&&b.gptViews.some(v=>v?.truncated))md+='> ⚠️ '+t('组件详情已截断')+'\n\n';
+        hasContent=true;
+      }
       else if(b.type==='thinking'){md+='<details>\n<summary>💭 '+t('思考过程')+'</summary>\n\n'+(b.thinking||'')+'\n\n</details>\n\n';hasContent=true;}
-      else if(b.type==='tool_use'){md+='> ⚙ '+t('工具调用')+': `'+(b.name||'unknown')+'`'+(b.message?' — '+b.message:'')+'\n\n';hasContent=true;}
-      else if(b.type==='tool_result'){md+='> ✅ '+t('工具结果')+': `'+(b.name||'')+'`\n\n';hasContent=true;}
+      else if(b.type==='tool_use'||b.type==='server_tool_use'){md+=formatToolUseMd(b);hasContent=true;}
+      else if(b.type==='tool_result'){md+=formatToolResultMd(b);hasContent=true;}
       else if(b.type==='injected_prompt_block'){md+='<details>\n<summary>'+t('注入上下文')+' · '+esc(b.injection_source||'')+'</summary>\n\n'+(b.prompt||'')+'\n\n</details>\n\n';hasContent=true;}
     }
     if(!hasContent&&msg.text)md+=msg.text+'\n\n';
@@ -405,21 +520,20 @@ async function markdown(conv,mode,choices,checkpoint){  // Build linear thread (
   if(agMeta&&Array.isArray(agMeta.brainArtifacts)&&agMeta.brainArtifacts.length){
     md+='## Brain Artifacts\n\n';
     for(const art of agMeta.brainArtifacts){
-      md+='### '+art.name+'\n\n'+(art.content||'')+'\n\n';
+      md+='### '+escapeMdHeading(art.name||'artifact')+'\n\n'+formatFence(art.content||'','markdown')+'\n\n';
     }
   }
   if(agMeta&&Array.isArray(agMeta.urlBookmarks)&&agMeta.urlBookmarks.length){
     md+='## URL Bookmarks\n\n';
     for(const u of agMeta.urlBookmarks){
-      md+='- ['+(u.title||u.url)+']('+u.url+')'+(u.description?' — '+u.description:'')+'\n';
+      md+='- '+mdLink(u.title||u.url,u.url)+(u.description?' — '+escapeMd(u.description):'')+'\n';
     }
     md+='\n';
   }
   const kimiMeta=conv.kimiCliMeta;
   if(kimiMeta?.planArtifact?.content){
-    md+='## Kimi Plan ('+(kimiMeta.planArtifact.name||'plan.md')+')\n\n'+kimiMeta.planArtifact.content+'\n\n';
+    md+='## Kimi Plan ('+escapeMdHeading(kimiMeta.planArtifact.name||'plan.md')+')\n\n'+formatFence(kimiMeta.planArtifact.content,'markdown')+'\n\n';
   }
-
 
 return md;}
 function safeLinkUrl(value){
@@ -727,5 +841,5 @@ function parseMarkdownSafe(text){
   return copy;
 }
 
-return {get language(){return currentLang;},redactionOptions,redactionRuleVersion:REDACTION_RULE_VERSION,dictionaryPacks:()=>dictCore?dictCore.listPacks():[],parseImportedDictionary:input=>dictCore?dictCore.parseImportedDictionary(input):[],renderMarkdown:text=>parseMarkdownSafe(text),code:id=>codes.get(id)||'',clearCodes:()=>codes.clear(),parseDesignExports,configure(context={}){currentLang=context.lang||'zh';labels=context.labels||{};if(typeof marked!=='undefined')configureMarked();},tree,redactConversation,redactAsync,quality,behavior,markdown,prepare,searchFields,matches,esc,escAttr,t,fmtTime,messageText};
+return {get language(){return currentLang;},redactionOptions,redactionRuleVersion:REDACTION_RULE_VERSION,dictionaryPacks:()=>dictCore?dictCore.listPacks():[],parseImportedDictionary:input=>dictCore?dictCore.parseImportedDictionary(input):[],renderMarkdown:text=>parseMarkdownSafe(text),code:id=>codes.get(id)||'',clearCodes:()=>codes.clear(),parseDesignExports,configure(context={}){currentLang=context.lang||'zh';labels=context.labels||{};if(typeof marked!=='undefined')configureMarked();},tree,redactConversation,redactAsync,quality,behavior,markdown,prepare,searchFields,matches,safeParseRecord,formatToolUseMd,formatToolResultMd,escapeMdHeading,formatFence,mdLink,escapeMd,esc,escAttr,t,fmtTime,messageText};
 }
