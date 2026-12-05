@@ -56,17 +56,52 @@ const isHkidValid=value=>{const m=value.match(/^([A-Z]{1,2})(\d{6})\(([0-9A])\)$
 const isTwIdValid=value=>{const map={A:10,B:11,C:12,D:13,E:14,F:15,G:16,H:17,I:34,J:18,K:19,L:20,M:21,N:22,O:35,P:23,Q:24,R:25,S:26,T:27,U:28,V:29,W:32,X:30,Y:31,Z:33};const code=map[value[0]];if(!code)return false;let sum=Math.floor(code/10)+(code%10)*9;for(let i=1;i<=8;i++)sum+=Number(value[i])*(9-i);sum+=Number(value[9]);return sum%10===0;};
 const isVinValid=value=>{if(!/[A-Z]/.test(value)||!/\d/.test(value)||/^(\w)\1+$/.test(value))return false;const tr={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9};const w=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];let sum=0;for(let i=0;i<17;i++){const ch=value[i],v=ch>='0'&&ch<='9'?Number(ch):tr[ch];if(v===undefined)return false;sum+=v*w[i];}const r=sum%11;return(r===10?'X':String(r))===value[8];};
 const isIpv6Valid=value=>{const stripped=value.replace(/^\[|\](?::\d+)?$|\/\d+$/g,'');const parts=stripped.split(':');return stripped.includes('::')?!stripped.includes(':::')&&stripped.indexOf('::')===stripped.lastIndexOf('::')&&parts.filter(Boolean).length<8:parts.length===8&&parts.every(Boolean);};
+const isAuthHeaderTokenValid=value=>{
+  const m=/^(Bearer|Basic)\s+([A-Za-z0-9._~+\/-]+=*)$/.exec(String(value||''));
+  if(!m)return false;
+  const [,scheme,token]=m;
+  if(scheme==='Basic'){
+    if(token.length<8||!/^[A-Za-z0-9+/_-]+={0,2}$/.test(token))return false;
+    if(/=/.test(token))return true;
+    if(/[0-9+/_-]/.test(token)&&/[A-Za-z]/.test(token))return true;
+    if(/[A-Z]/.test(token)&&/[a-z]/.test(token)&&!/^[A-Z][a-z]+$/.test(token))return true;
+    return token.length>=16&&(/^(.)\1+$/.test(token)||!/^[a-z]+$/.test(token));
+  }
+  if(token.length>=16)return !(/^[a-z]+$/.test(token)&&/(?:tion|sion|ment|ness|able|ible|ing|ous|ity|ize|ise|ance|ence|ship|ally|ward|less)$/.test(token));
+  return token.length>=8&&/[0-9._~+\/-]/.test(token)&&!/^[a-z]+$/i.test(token);
+};
+const isHostPortValid=value=>{
+  const idx=String(value||'').lastIndexOf(':');
+  if(idx<=0)return false;
+  const host=value.slice(0,idx),port=Number(value.slice(idx+1));
+  if(host.toLowerCase()==='localhost'||host.includes('.'))return true;
+  return /^[a-z][a-z0-9]{1,31}(?:-[a-z0-9]{1,31})+$/.test(host)&&(port===80||port===443||port>=1024);
+};
+const isCnPlateValid=value=>{
+  const raw=String(value||''),hasDot=raw.includes('·'),clean=raw.replace('·',''),body=clean.slice(2);
+  if(/[IO]/.test(clean.slice(1)))return false;
+  if(body.length===5){
+    if(/[挂学警港澳]$/.test(body))return /\d/.test(body.slice(0,4));
+    return (body.match(/\d/g)||[]).length>=3;
+  }
+  if(body.length===6){
+    if(/^(?:[DF]\d{5}|\d{5}[DF])$/.test(body))return true;
+    return hasDot&&/^[DF][A-HJ-NP-Z0-9]\d{4}$/.test(body);
+  }
+  return false;
+};
 const SENSITIVE_PATTERNS=[
   ['内嵌二进制',/data:(?:image|audio|video|application)\/[\w.+-]+;base64,[A-Za-z0-9+/]+={0,2}/gi],
   ['私钥',/-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----|$)/g],
   ['认证凭据',/-----BEGIN (?:CERTIFICATE|PGP MESSAGE|X509 CRL)-----[\s\S]*?(?:-----END (?:CERTIFICATE|PGP MESSAGE|X509 CRL)-----|$)/g],
   ['认证凭据',/\b(?:ssh-(?:rsa|ed25519|dss)|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-[^\s]+) [A-Za-z0-9+/=]{32,}(?: [^\r\n<>"]+)?|\bSHA256:[A-Za-z0-9+/]{32,}={0,2}/g],
   ['API 密钥',/\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|LTAI[0-9A-Za-z]{12,22}|AKID[0-9A-Za-z]{16,36}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|npm_[A-Za-z0-9]{20,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}|hf_[A-Za-z0-9]{20,}|r8_[A-Za-z0-9]{20,}|gsk_[A-Za-z0-9]{20,}|csk-[A-Za-z0-9]{20,}|fw_[A-Za-z0-9]{20,}|lin_api_[A-Za-z0-9]{20,}|pypi-[A-Za-z0-9_-]{20,}|sbp_[A-Za-z0-9]{20,}|dckr_pat_[A-Za-z0-9_-]{16,}|nvapi-[A-Za-z0-9_-]{20,}|pplx-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|dop_v1_[a-f0-9]{20,}|shp(?:at|ca|pa|ss)_[a-f0-9]{20,}|whsec_[A-Za-z0-9]{20,}|re_[A-Za-z0-9_]{20,}|phc_[A-Za-z0-9]{20,}|sq0[a-z]{3}-[A-Za-z0-9_-]{20,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|(?:pk|sk)\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|hv[bs]\.[A-Za-z0-9_-]{20,}|dapi[a-f0-9]{32}|PMAK-[a-f0-9-]{24,}|ATATT3x[0-9A-Za-z_-]{16,}|gl(?:c|sa)_[A-Za-z0-9=_-]{20,}|ya29\.[0-9A-Za-z_-]{20,}|1\/\/[0-9A-Za-z_-]{20,})\b/g],
-  ['认证凭据',/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+\/-]+=*|AccountKey=[A-Za-z0-9+/=]{20,}|SharedAccessSignature=[^\s"'<>]+/gi],
+  ['认证凭据',/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+\/-]+=*/g,isAuthHeaderTokenValid],
+  ['认证凭据',/\b(?:AccountKey=[A-Za-z0-9+/=]{20,}|SharedAccessSignature=[^\s"'<>]+)/gi],
   ['JWT 令牌',/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g],
   ['Webhook 令牌',/https:\/\/(?:hooks\.slack\.com\/services\/[^\s"'<>]+|(?:discord\.com|discordapp\.com)\/api\/webhooks\/[^\s"'<>]+|api\.telegram\.org\/bot\d+:[A-Za-z0-9_-]+|open\.(?:feishu\.cn|larksuite\.com)\/open-apis\/bot\/v2\/hook\/[^\s"'<>]+|oapi\.dingtalk\.com\/robot\/send\?[^\s"'<>]*access_token=[^\s"'<>]+|qyapi\.weixin\.qq\.com\/cgi-bin\/webhook\/send\?[^\s"'<>]*key=[^\s"'<>]+)/gi],
   ['云资源标识',/\barn:aws(?:-cn|-us-gov)?:[a-z0-9-]+:[a-z0-9-]*:\d{12}:[^\s"'<>]+|\/subscriptions\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/resourceGroups\/[^\s"'<>]+)?/gi],
-  ['邮箱',/(?<![\w.+%-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?![\w.-])/gi],
+  ['邮箱',/(?<![\w.+%-])[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}(?![\w]|\.[A-Z0-9])/gi],
   ['手机号',/(?<!\d)(?:\+?86[- .]?)?1[3-9](?:[- .]?\d){9}(?!\d)/g],
   ['手机号',/(?<![\w\d])\+[1-9]\d{0,2}(?:[ .()-]?\d){7,12}(?!\d)/g],
   ['联系电话',/(?<!\d)0(?:10|2\d|[3-9]\d{2})-[1-9]\d{6,7}(?!\d)/g],
@@ -89,7 +124,7 @@ const SENSITIVE_PATTERNS=[
   ['银行卡有效期',/(?:有效期(?:至)?|\bexp(?:iry|iration)?(?:\s*date)?|\bvalid\s*thru)\s*[:=：]?\s*(?:0[1-9]|1[0-2])\s*[\/\-]\s*(?:\d{2}|\d{4})(?!\d)/gi],
   ['商户或订单标识',/(?:商户号|商户订单号|运单号|快递单号|物流单号|\b(?:mch_id|merchant_id|tracking[ _-]?(?:no|number)))\s*[:=：]?\s*[A-Z0-9_-]{8,32}(?![A-Z0-9_-])/gi],
   ['车架号',/(?<![A-Za-z0-9])[A-HJ-NPR-Z0-9]{17}(?![A-Za-z0-9])/g,isVinValid],
-  ['车牌号',/[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-Z](?:·?[A-Z0-9]{5}|·?[DF][A-Z0-9]{5}|·?[A-Z0-9]{4}[挂学警港澳])/g],
+  ['车牌号',/(?<![A-Za-z0-9])[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-HJ-NP-Z]·?(?:[A-HJ-NP-Z0-9]{5,6}|[A-HJ-NP-Z0-9]{4}[挂学警港澳])(?![A-Za-z0-9])/g,isCnPlateValid],
   ['设备标识',/(?<![\w:])(?:[\da-f]{2}[:-]){5}[\da-f]{2}(?![\w:])/gi,v=>!/^(?:00[:-]){5}00$|^(?:ff[:-]){5}ff$/i.test(v)],
   ['设备标识',/(?<![\w.])(?:[\da-f]{4}\.){2}[\da-f]{4}(?![\w.])/gi,v=>/[a-f]/i.test(v)&&!/^0{4}\.0{4}\.0{4}$/.test(v)],
   ['设备标识',/(?:IMEI|设备串号)\s*[:=：]?\s*\d{15}(?!\d)/gi,isLuhnValid],
@@ -110,11 +145,10 @@ const STRICT_SENSITIVE_PATTERNS=[
   ['主机与用户标识',/(?<=(?:^|\n)\[?)[A-Za-z0-9._-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+){0,2}(?=[:~\s\]][^\r\n]*[$#%])/g],
   ['网络地址',/(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\/(?:3[0-2]|[12]?\d)|:(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?(?![\w.])/g],
   ['网络地址',/(?:\[(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4}\](?::(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?|(?<![\w:])(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4}(?:\/(?:12[0-8]|1[01]\d|[1-9]?\d))?(?![\w:]))/gi,isIpv6Valid],
-  ['网络地址',/(?<![\w.-])(?:localhost|[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*):(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{1,3})\b(?![:\d])/g],
+  ['网络地址',/(?<![\w.-])(?:localhost|[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+|[a-z][a-z0-9]{1,31}(?:-[a-z0-9]{1,31})+):(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{1,3})\b(?![:\d])/g,isHostPortValid],
   ['网络端口',/(?:(?:监听|服务|开放|ssh|http|https|mysql|redis|代理|目标|源|转发|绑定)?端口(?:号)?|\b(?:listen(?:ing)?(?:[ _-]?on)?|targetPort|containerPort|hostPort|port)\b|\s--?p(?:ort)?)\s*[:=：\s]\s*(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3})(?::(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?(?!\d)/gi],
   ['设备标识',/(?<![\w:])(?:[\da-f]{2}[:-]){5}[\da-f]{2}(?![\w:])/gi],
   ['银行卡号',/(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g,value=>{const digits=value.replace(/\D/g,'');if(/^(\d)\1+$/.test(digits))return false;let sum=0;for(let i=digits.length-1,even=false;i>=0;i--,even=!even){let n=+digits[i];if(even&&(n*=2)>9)n-=9;sum+=n;}return sum%10===0;}],
-  ['车牌号',/[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-Z][·A-Z0-9][A-Z0-9]{4,5}/g],
   ['社交账号',/https?:\/\/(?:www\.)?(?:weibo\.com|twitter\.com|x\.com|facebook\.com|instagram\.com|tiktok\.com|douyin\.com|bilibili\.com|zhihu\.com|linkedin\.com|github\.com|reddit\.com|t\.me|discord\.gg|youtube\.com)\/[^\s<>"'）)\]}]+/gi],
   ['详细地址',/(?:[\u4e00-\u9fff]{2,20}(?:省|自治区|市|区|县|旗)){1,3}[\u4e00-\u9fffA-Za-z0-9-]{2,80}(?:街道|镇|乡|大道|路|街|巷|弄|胡同|里|村|社区|小区|花园|大厦|广场|园区|工业园|写字楼|号楼|栋|幢|座|单元|层|室|房|组)/g],
   ['详细地址',/[\u4e00-\u9fff]{2,40}(?:大道|路|街|巷|弄|胡同|小区|村)\d{1,5}(?:-\d{1,4})?[号弄](?:\d{1,3}(?:栋|幢|座|号楼|单元|层|室))*/g],
@@ -140,9 +174,29 @@ function shannonEntropy(str){
   for(const k in freq){const p=freq[k]/len;h-=p*Math.log2(p);}
   return h;
 }
+function dictionarySignature(dictionaryPacks,importedTerms){
+  const packs=Array.isArray(dictionaryPacks)?[...dictionaryPacks].sort():[];
+  const terms=Array.isArray(importedTerms)?importedTerms:[];
+  let h1=0x811c9dc5,h2=0x9e3779b9;
+  const mix=str=>{
+    for(let i=0;i<str.length;i++){
+      const code=str.charCodeAt(i);
+      h1^=code;h1=Math.imul(h1,0x01000193);
+      h2^=(code+i)&0xffff;h2=Math.imul(h2,0x85ebca6b);
+    }
+    h1^=0xff;h1=Math.imul(h1,0x01000193);
+    h2^=0xff;h2=Math.imul(h2,0x85ebca6b);
+  };
+  for(const p of packs)mix('P:'+p);
+  for(const item of terms){
+    if(typeof item==='string')mix('S:'+item);
+    else if(item&&typeof item==='object')mix('O:'+(item.term||'')+'\x00'+(item.label||'')+'\x00'+(item.caseSensitive?'1':'0')+(item.wholeWord?'1':'0')+'\x00'+(item.mode||''));
+  }
+  return packs.join(',')+'|'+terms.length+'|'+(h1>>>0).toString(36)+'_'+(h2>>>0).toString(36);
+}
 function compileDictionaryCached(dictionaryPacks,importedTerms){
   if(!dictCore)return null;
-  const sig=JSON.stringify([dictionaryPacks,importedTerms.length,importedTerms.slice(0,5),importedTerms.slice(-3)]);
+  const sig=dictionarySignature(dictionaryPacks,importedTerms);
   if(cachedDictSig===sig&&cachedDictCompiled)return cachedDictCompiled;
   cachedDictCompiled=dictCore.compile(dictionaryPacks,importedTerms);
   cachedDictSig=sig;
@@ -167,7 +221,7 @@ function redactionToken(label,value,style,state){
   if(style==='pseudonym'&&label!=='metadata'){if(!state.pseudonyms.has(value))state.pseudonyms.set(value,'[ID_'+(state.pseudonyms.size+1)+']');return state.pseudonyms.get(value);}
   return '[REDACTED:'+label+']';
 }
-function addRedactionFinding(state,label,value,path,reason){state.stats[label]=(state.stats[label]||0)+1;state.total++;if(state.matches.length<100)state.matches.push({label,path:path||'conversation',preview:'█'.repeat(Math.max(4,Math.min(12,String(value).length)))+' ('+String(value).length+')',reason,evidence:'definite',method:'rule',applied:true,allowKey:dictCore?dictCore.hashToken(value):''});}
+function addRedactionFinding(state,label,value,path,reason){state.stats[label]=(state.stats[label]||0)+1;state.total++;if(state.matches.length<100)state.matches.push({label,path:path||'conversation',preview:'█'.repeat(Math.max(4,Math.min(12,String(value).length)))+' ('+String(value).length+')',reason,evidence:'definite',method:'rule',applied:true,allowKey:dictCore&&label!=='内嵌二进制'?dictCore.hashToken(value):''});}
 function* redactText(text,state,path,style,strict=false){
   text=String(text??'');if(!text)return '';
   const spans=[];
@@ -306,7 +360,7 @@ function* redactionSteps(conv,state,style,strict){
         let k=entries[i];const safeKey=REDACTION_PATH_KEYS.has(k)?'.'+k:'[field]',p=Array.isArray(value)?path+'['+k+']':path+safeKey;
         if(!Array.isArray(value)&&!REDACTION_PATH_KEYS.has(k)&&!SECRET_KEY.test(k)){const replacement=yield* redactText(k,state,p,style,strict);if(replacement!==k){let renamed=replacement,n=1;while(Object.hasOwn(value,renamed))renamed=replacement+'_'+n++;Object.defineProperty(value,renamed,{value:value[k],writable:true,enumerable:true,configurable:true});delete value[k];k=renamed;}}
         const originalKey=entries[i],label=SECRET_KEY.test(originalKey)?'凭据或令牌':IDENTIFIER_KEY.test(originalKey)?(/device|fingerprint|did/i.test(originalKey)?'设备标识':/session|storage/i.test(originalKey)?'会话标识':'用户标识'):strict&&/^(?:email|phone|telephone|mobile|full_name|address|passport|ssn|account_id)$/i.test(originalKey)?'个人信息字段':null;
-        if(REDACTION_METADATA.has(originalKey)||label){const raw=typeof value[k]==='string'?value[k]:JSON.stringify(value[k]??'');if(raw&&raw!=='null'){if(!label)yield* redactText(raw,state,p,style,strict);addRedactionFinding(state,label||'metadata',raw,p,label?'敏感字段名与值同时出现':'安全导出会移除工具参数、路径或系统元数据');value[k]=redactionToken(label||'metadata',raw,style,state);}}
+        if(REDACTION_METADATA.has(originalKey)||label){const raw=typeof value[k]==='string'?value[k]:JSON.stringify(value[k]??'');if(raw&&raw!=='null'){const allowed=!!(state.allowHashSet.size&&dictCore&&state.allowHashSet.has(dictCore.hashToken(raw)));if(!allowed){if(!label)yield* redactText(raw,state,p,style,strict);addRedactionFinding(state,label||'metadata',raw,p,label?'敏感字段名与值同时出现':'安全导出会移除工具参数、路径或系统元数据');value[k]=redactionToken(label||'metadata',raw,style,state);}}}
         else stack.push({parent:value,key:k,path:p});
       }
     }
@@ -841,5 +895,5 @@ function parseMarkdownSafe(text){
   return copy;
 }
 
-return {get language(){return currentLang;},redactionOptions,redactionRuleVersion:REDACTION_RULE_VERSION,dictionaryPacks:()=>dictCore?dictCore.listPacks():[],parseImportedDictionary:input=>dictCore?dictCore.parseImportedDictionary(input):[],renderMarkdown:text=>parseMarkdownSafe(text),code:id=>codes.get(id)||'',clearCodes:()=>codes.clear(),parseDesignExports,configure(context={}){currentLang=context.lang||'zh';labels=context.labels||{};if(typeof marked!=='undefined')configureMarked();},tree,redactConversation,redactAsync,quality,behavior,markdown,prepare,searchFields,matches,safeParseRecord,formatToolUseMd,formatToolResultMd,escapeMdHeading,formatFence,mdLink,escapeMd,esc,escAttr,t,fmtTime,messageText};
+return {get language(){return currentLang;},dictionarySignature,redactionOptions,redactionRuleVersion:REDACTION_RULE_VERSION,dictionaryPacks:()=>dictCore?dictCore.listPacks():[],parseImportedDictionary:input=>dictCore?dictCore.parseImportedDictionary(input):[],renderMarkdown:text=>parseMarkdownSafe(text),code:id=>codes.get(id)||'',clearCodes:()=>codes.clear(),parseDesignExports,configure(context={}){currentLang=context.lang||'zh';labels=context.labels||{};if(typeof marked!=='undefined')configureMarked();},tree,redactConversation,redactAsync,quality,behavior,markdown,prepare,searchFields,matches,safeParseRecord,formatToolUseMd,formatToolResultMd,escapeMdHeading,formatFence,mdLink,escapeMd,esc,escAttr,t,fmtTime,messageText};
 }

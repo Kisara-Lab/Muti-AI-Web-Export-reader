@@ -72,3 +72,16 @@ test('package.json defines npm test, exact pinned bundled deps, matching viewer 
     }
   }
 });
+
+test('online CSP disallows plaintext http: and pins exact script/style URLs (#61)',()=>{
+  const online=viewerPolicy(fixture(''),{offline:false}).match(/content="([^"]+)"/)[1];
+  const imgSrc=online.split(';').find(d=>d.trim().startsWith('img-src '));
+  const scriptSrc=online.split(';').find(d=>d.trim().startsWith('script-src '));
+  const styleSrc=online.split(';').find(d=>d.trim().startsWith('style-src '));
+  assert.ok(imgSrc&&!imgSrc.includes('http:'));
+  assert.ok(imgSrc.includes('https:'));
+  assert.ok(scriptSrc.includes('https://cdn.jsdelivr.net/npm/marked@18.0.11/lib/marked.umd.js'));
+  assert.ok(styleSrc.includes('https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github.min.css'));
+  assert.ok(!/https:\/\/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)(?=[\s;])/.test(scriptSrc));
+  assert.ok(!/https:\/\/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)(?=[\s;])/.test(styleSrc));
+});

@@ -46,3 +46,24 @@ test('frontmatter and memory support YAML literal (|) and folded (>) block scala
   assert.equal(nb.fields['metadata.detail'],'alpha\nbeta');
   assert.equal(nb.body,'After');
 });
+
+test('validateZipLimits rejects entry count, size, total size, and compression ratio bombs (#60)',()=>{
+  const okEntries={'conversations.json':{dir:false,_data:{uncompressedSize:1024,compressedSize:512}}};
+  assert.equal(core.validateZipLimits(okEntries).entries,1);
+  // Ignores directories and __MACOSX metadata
+  assert.equal(core.validateZipLimits({'dir/':{dir:true},'__MACOSX/x':{dir:false},...okEntries}).entries,1);
+  // 16 MiB synthetic repeat fixture stays under ratio threshold
+  assert.equal(core.validateZipLimits({'big.json':{dir:false,_data:{uncompressedSize:16*1024*1024,compressedSize:32*1024}}}).entries,1);
+
+  const tooMany={};
+  for(let i=0;i<10001;i++)tooMany['f'+i]={dir:false,_data:{uncompressedSize:10,compressedSize:10}};
+  assert.throws(()=>core.validateZipLimits(tooMany),/maximum entry limit/);
+
+  assert.throws(()=>core.validateZipLimits({'huge.json':{dir:false,_data:{uncompressedSize:300*1024*1024,compressedSize:10*1024*1024}}}),/uncompressed size limit/);
+  assert.throws(()=>core.validateZipLimits({
+    'a.json':{dir:false,_data:{uncompressedSize:200*1024*1024,compressedSize:100*1024*1024}},
+    'b.json':{dir:false,_data:{uncompressedSize:200*1024*1024,compressedSize:100*1024*1024}},
+    'c.json':{dir:false,_data:{uncompressedSize:200*1024*1024,compressedSize:100*1024*1024}}
+  }),/total uncompressed size limit/);
+  assert.throws(()=>core.validateZipLimits({'bomb.json':{dir:false,_data:{uncompressedSize:100*1024*1024,compressedSize:1024}}}),/compression ratio/);
+});

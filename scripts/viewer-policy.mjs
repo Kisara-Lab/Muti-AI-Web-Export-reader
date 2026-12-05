@@ -24,11 +24,16 @@ export function viewerPolicySources(html){
 
 export function viewerPolicy(html,{offline=false}={}){
   const scripts=viewerPolicySources(html).map(source=>"'sha256-"+createHash('sha256').update(source).digest('base64')+"'");
-  const hosts=offline?"'self'":"https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com";
+  const scriptHosts=offline
+    ?"'self'"
+    :"https://cdn.jsdelivr.net/npm/marked@18.0.11/lib/marked.umd.js https://unpkg.com/marked@18.0.11/lib/marked.umd.js https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js https://unpkg.com/jszip@3.10.1/dist/jszip.min.js https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.11.1/build/highlight.min.js https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.min.js https://unpkg.com/mermaid@12.2.0/dist/mermaid.min.js";
+  const styleHosts=offline
+    ?"'self'"
+    :"https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github.min.css https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css";
   // Opaque blob/srcdoc Artifact frames inherit this policy in addition to their
   // own restrictive CSP. Their local-script runner uses blob URLs; removing
   // script-src blob: here blocks those scripts even if the child permits them.
   // worker-src/frame-src do not grant permission to execute scripts in frames.
-  const policy="default-src 'none'; script-src "+scripts.join(' ')+" "+hosts+" blob:; script-src-attr 'none'; style-src 'unsafe-inline' "+hosts+"; img-src blob: data:"+(offline?'':' https: http:')+"; font-src data:; connect-src blob:; worker-src blob:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
+  const policy="default-src 'none'; script-src "+scripts.join(' ')+" "+scriptHosts+" blob:; script-src-attr 'none'; style-src 'unsafe-inline' "+styleHosts+"; img-src blob: data:"+(offline?'':' https:')+"; font-src data:; connect-src blob:; worker-src blob:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
   return html.replace(/(<meta http-equiv="Content-Security-Policy" content=")[^"]*(">)/,(_,before,after)=>before+policy+after);
 }

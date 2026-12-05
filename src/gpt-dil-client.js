@@ -1,4 +1,8 @@
+Object.assign(EN,{
+  '当前仅显示离线坐标示意；开启「远程资源」后才会向 OpenStreetMap 请求地图底图（会暴露地图区域的经纬度瓦片坐标）。':'Showing offline coordinate plot only; OpenStreetMap tiles (which disclose map tile coordinates) are fetched only after enabling "Remote media".'
+});
 const gptDilPrograms = new Map();
+const isOsmTileUrl = url => /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/.test(String(url || ''));
 let gptRemoteResources = (() => {
   try {
     return localStorage.getItem('cv-remote-resources') === '1';
@@ -65,7 +69,8 @@ const gptTileObserver = typeof IntersectionObserver === 'function'
         if (!entry.isIntersecting) continue;
         const tile = entry.target;
         const url = gptExportCore().safeUrl(tile.dataset.gptTile);
-        if (url && gptRemoteResources && !gptStrictImgPolicy()) {
+        if (url && isOsmTileUrl(url) && gptRemoteResources && !gptStrictImgPolicy()) {
+          tile.setAttribute('referrerpolicy', 'no-referrer');
           tile.addEventListener('load', () => tile.setAttribute('opacity', '1'), { once: true });
           tile.addEventListener('error', () => tile.remove(), { once: true });
           tile.setAttribute('opacity', '0');
@@ -86,8 +91,12 @@ const gptTileMutations = new MutationObserver(records => {
           if (added) {
             if (gptTileObserver) gptTileObserver.observe(tile);
             else if (gptRemoteResources && !gptStrictImgPolicy()) {
-              tile.addEventListener('error', () => tile.remove(), { once: true });
-              tile.setAttribute('href', gptExportCore().safeUrl(tile.dataset.gptTile) || '');
+              const url = gptExportCore().safeUrl(tile.dataset.gptTile);
+              if (url && isOsmTileUrl(url)) {
+                tile.setAttribute('referrerpolicy', 'no-referrer');
+                tile.addEventListener('error', () => tile.remove(), { once: true });
+                tile.setAttribute('href', url);
+              }
             }
           } else {
             gptTileObserver?.unobserve(tile);
@@ -97,6 +106,7 @@ const gptTileMutations = new MutationObserver(records => {
     }
   }
 });
+
 gptTileMutations.observe(document.documentElement, { childList: true, subtree: true });
 
 function gptExportStates(uuid) {
@@ -161,9 +171,10 @@ function buildGptProgram(key, program, state) {
     return node;
   };
   const image = (parent, url, title, attrs = {}) => {
-    if (!safe(url) || !mediaAllowed) return false;
+    const clean = safe(url);
+    if (!clean || !clean.startsWith('https://') || !mediaAllowed) return false;
     const img = add(parent, 'img');
-    img.src = safe(url);
+    img.src = clean;
     img.alt = title || '';
     img.loading = 'lazy';
     img.referrerPolicy = 'no-referrer';
@@ -432,6 +443,8 @@ function buildGptProgram(key, program, state) {
               }
             }
             link(card, '© OpenStreetMap contributors', 'https://www.openstreetmap.org/copyright');
+          } else {
+            add(card, 'p', t('当前仅显示离线坐标示意；开启「远程资源」后才会向 OpenStreetMap 请求地图底图（会暴露地图区域的经纬度瓦片坐标）。')).className = 'gpt-card-muted';
           }
           const path = coords.map(point => (point[0] * scale - offsetX) + ',' + (point[1] * scale - offsetY)).join(' ');
           if (attrs.show_route) {

@@ -46,7 +46,7 @@ Append web archives and local Coding Agent session logs into the **same workspac
 ## Start in 30 Seconds
 
 1. **Open the viewer**: Download [`viewer.html`](https://github.com/Kisara-Lab/Muti-AI-Web-Export-reader/releases/latest/download/viewer.html) (or the [offline bundle](#offline-mode)) and open it in Chrome, Edge, or Firefox.
-2. **Step 1 · Confirm Privacy & Remote Resources**: Local-only mode is active by default (no external image or OpenStreetMap requests). Enable remote resources in Step 1 or the header if you want ChatGPT remote images/maps loaded.
+2. **Step 1 · Confirm Privacy & Remote Resources**: Local-only mode is active by default (no external image or OpenStreetMap tile requests). Enable remote resources in Step 1 or the header if you want ChatGPT remote images or OpenStreetMap map tiles loaded (requests use `no-referrer`).
 3. **Step 2 · Import Your Exports**:
    - **Direct ZIP / Folder**: Click **Choose ZIP Archive** or drag & drop one or more ZIPs / extracted folders / `.jsonl` files directly onto the page (**no unzipping required**, append across all 9 platforms anytime).
    - **Claude Partitioned Manifest**: Open **Import Center / Claude Manifest**, load `manifest-*.json`, download packages from Claude, and batch-append the ZIPs.
@@ -111,7 +111,7 @@ The offline build is written to `dist/offline/viewer.html`.
 
 ## Privacy, Storage & Security
 
-- **No telemetry or uploads**: Nothing leaves your browser. External requests occur only if you explicitly enable **Remote media** for ChatGPT images/OpenStreetMap tiles (disabled in the offline bundle).
+- **No telemetry or uploads**: Nothing leaves your browser. External requests occur only if you explicitly enable **Remote media** for ChatGPT images or OpenStreetMap map tiles (`no-referrer`, disabled in the offline bundle).
 - **Local parse cache**: Raw conversation text and search indexes are cached in IndexedDB (`claude-rescue-reader-data-v1`) for instant reloads; **use "Clear local parse cache" in the sidebar before leaving shared devices**.
 - **Preferences**: Theme (`cv-theme`), language (`cv-lang`), sidebar collapse state, and manual project overrides (`claude-rescue-reader-project-overrides-v1`) stay in `localStorage`.
 - **Sandboxed Artifacts**: HTML/SVG previews run in a network-blocked iframe sandbox and never execute inside the main viewer document.

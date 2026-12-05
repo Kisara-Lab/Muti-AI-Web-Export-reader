@@ -108,3 +108,85 @@ test('opt-in local persistence reverts checkbox and shows error banner on storag
   await modal.locator('[data-action="clear-saved"]').click();
   await expect(modal.locator('.redaction-persist-warn')).toBeHidden();
 });
+
+test('quota failure rolls back and preserves existing saved dictionary, and newest allowHashes are retained (#78, #63)', async ({page}) => {
+  await page.goto(viewerUrl);
+  await page.evaluate(async () => {
+    const terms = Array.from({length: 20}, (_, i) => ({term: `TermSlot_${i}`, label: '导入密词'}));
+    localStorage.setItem('cv-redaction-persist', '1');
+    localStorage.setItem('cv-redaction-dict-packs', JSON.stringify(['ai_cloud']));
+    localStorage.setItem('cv-redaction-dict-terms', JSON.stringify(terms));
+    localStorage.setItem('cv-redaction-allow-hashes', JSON.stringify(['h_old']));
+    sessionRedactionState = null;
+
+    const conv = {
+      uuid: 'dict-rollback-1',
+      name: 'Rollback Test',
+      chat_messages: [{uuid: 'm1', sender: 'human', content: [{type: 'text', text: 'text with MiddleEdited_10'}]}]
+    };
+    await ingestData(JSON.stringify([conv]), [], null, [], {textContent: ''});
+    await openConv('dict-rollback-1');
+    void redactionDialog(currentConv);
+  });
+
+  const modal = page.locator('#redaction-modal');
+  await expect(modal.locator('.redaction-dict-stats')).toContainText('已导入: 20');
+
+  // Verify #63: editing a middle term busts preview cache in task worker
+  const midRes = await page.evaluate(async () => {
+    const firstTerms = Array.from({length: 20}, (_, i) => ({term: `TermSlot_${i}`, label: '导入密词'}));
+    const p1 = await featureRequest('task', 'preview', {uuid: 'dict-rollback-1', dictionaryPacks: [], importedTerms: firstTerms});
+    const secondTerms = firstTerms.map((t, i) => i === 10 ? {term: 'MiddleEdited_10', label: '导入密词'} : t);
+    const p2 = await featureRequest('task', 'preview', {uuid: 'dict-rollback-1', dictionaryPacks: [], importedTerms: secondTerms});
+    return {p1: p1.total, p2: p2.total};
+  });
+  expect(midRes).toEqual({p1: 0, p2: 1});
+
+  // Trigger quota error while saving new term: old localStorage dictionary must be preserved!
+  await page.evaluate(() => {
+    const origSet = Storage.prototype.setItem;
+    window.__origSetItem = origSet;
+    Object.defineProperty(Storage.prototype, 'setItem', {
+      configurable: true,
+      writable: true,
+      value(k, v) {
+        if (k === 'cv-redaction-dict-terms' && String(v).includes('ExtraNewTerm')) {
+          throw new DOMException('Quota exceeded', 'QuotaExceededError');
+        }
+        return origSet.call(this, k, v);
+      }
+    });
+  });
+  await modal.locator('.redaction-dict input[type="file"]').setInputFiles({
+    name: 'extra.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('ExtraNewTerm\n', 'utf8')
+  });
+  await expect(modal.locator('.redaction-persist-warn')).toHaveClass(/is-error/);
+  await expect(modal.locator('.redaction-persist-warn')).toContainText('已保留上次保存的词典');
+
+  const preserved = await page.evaluate(() => ({
+    persist: localStorage.getItem('cv-redaction-persist'),
+    terms: JSON.parse(localStorage.getItem('cv-redaction-dict-terms') || '[]'),
+    allow: JSON.parse(localStorage.getItem('cv-redaction-allow-hashes') || '[]')
+  }));
+  expect(preserved.persist).toBe('1');
+  expect(preserved.terms).toHaveLength(20);
+  expect(preserved.allow).toEqual(['h_old']);
+
+  // Also test >2000 allowHashes retains newest entries via syncPersistedRedactionState
+  const allowLatest = await page.evaluate(() => {
+    if (window.__origSetItem) {
+      Object.defineProperty(Storage.prototype, 'setItem', {
+        configurable: true,
+        writable: true,
+        value: window.__origSetItem
+      });
+    }
+    const many = Array.from({length: 2005}, (_, i) => 'h_' + i);
+    const res = syncPersistedRedactionState({persist: true, enabledPacks: [], importedTerms: [], allowHashes: many});
+    const stored = JSON.parse(localStorage.getItem('cv-redaction-allow-hashes') || '[]');
+    return {ok: res.ok, truncated: res.truncated, len: stored.length, first: stored[0], last: stored[stored.length - 1]};
+  });
+  expect(allowLatest).toEqual({ok: true, truncated: true, len: 2000, first: 'h_5', last: 'h_2004'});
+});
