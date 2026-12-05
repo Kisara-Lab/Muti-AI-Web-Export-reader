@@ -43,7 +43,7 @@ test('folder import and core views',async({page})=>{
   await expect(page.locator('[data-attachment-media]')).toContainText(/自动匹配|Automatically matched/);
   const chooserPromise=page.waitForEvent('filechooser');await page.locator('[data-attachment-media] button').click();const chooser=await chooserPromise;await chooser.setFiles(path.join(fixtureDir,'synthetic-preview.svg'));
   await expect(page.locator('[data-attachment-media]')).toContainText(/手动绑定|Manually attached/);
-  expect(await page.evaluate(async()=>{const {html,cleanup}=await preparePdfConversation(currentConv);try{return /attachment-preview[\s\S]*blob:/i.test(html);}finally{cleanup();}})).toBe(true);
+  expect(await page.evaluate(async()=>{const {html,cleanup}=await preparePdfConversation(currentConv);try{const box=document.createElement('div');box.innerHTML=html;return /^blob:/i.test(box.querySelector('.attachment-preview img')?.getAttribute('src')||'');}finally{cleanup();}})).toBe(true);
   await page.locator('#tree-mode-btn').click();await expect(page.locator('#tree-mode-btn')).toContainText(/完整|Full/);
   await page.locator('.tab-btn').nth(4).click();await page.locator('[data-analytics-view="overview"]').click();await page.waitForFunction(()=>document.querySelector('.word-cloud'));
   await expect(page.locator('#messages')).toContainText(/你的 AI 使用画像|Your AI usage profile/);
@@ -382,6 +382,7 @@ test('PDF export keeps its blob URLs alive for popup while isolating concurrent 
     const mainSideId=registerFile('main-side.txt','hello from main');
     VISUALDOCS['conc_v']='<html><body>concurrent</body></html>';
     MSGTEXT['conc_m']='main msg';
+    MSGMARKDOWN['conc_md']='main md';
 
     const {html,cleanup}=await pdfPromise;
     const blobs=[...html.matchAll(/blob:[^"'\s<>]+/g)].map(m=>m[0]);
@@ -389,13 +390,13 @@ test('PDF export keeps its blob URLs alive for popup while isolating concurrent 
     for(const u of blobs){
       try{beforeCleanupOk.push((await fetch(u)).ok);}catch{beforeCleanupOk.push(false);}
     }
-    const concurrentAliveBefore=Boolean(FILESTORE[mainSideId]&&(await fetch(FILESTORE[mainSideId].url)).ok&&VISUALDOCS['conc_v']&&MSGTEXT['conc_m']);
+    const concurrentAliveBefore=Boolean(FILESTORE[mainSideId]&&(await fetch(FILESTORE[mainSideId].url)).ok&&VISUALDOCS['conc_v']&&MSGTEXT['conc_m']&&MSGMARKDOWN['conc_md']);
     cleanup();
     const afterCleanupOk=[];
     for(const u of blobs){
       try{afterCleanupOk.push((await fetch(u)).ok);}catch{afterCleanupOk.push(false);}
     }
-    const concurrentAliveAfter=Boolean(FILESTORE[mainSideId]&&(await fetch(FILESTORE[mainSideId].url)).ok&&VISUALDOCS['conc_v']&&MSGTEXT['conc_m']);
+    const concurrentAliveAfter=Boolean(FILESTORE[mainSideId]&&(await fetch(FILESTORE[mainSideId].url)).ok&&VISUALDOCS['conc_v']&&MSGTEXT['conc_m']&&MSGMARKDOWN['conc_md']);
     return {
       blobCount:blobs.length,
       hasLazyIframe:/<iframe\b[^>]*\bloading=/i.test(html),
