@@ -103,7 +103,9 @@ function geminiCliExportCore(){
     return lines.join('\n');
   }
 
-  function extractPartsFromContent(content,rawBlocks,textParts,thinkParts,inlineCalls,warnings){
+  const MAX_IMAGE_BUDGET_BYTES=25*1024*1024; // 25 MB per-session embedded image budget
+
+  function extractPartsFromContent(content,rawBlocks,textParts,thinkParts,inlineCalls,warnings,imageState){
     if(typeof content==='string'){
       if(content)textParts.push(content);
       return;
@@ -146,11 +148,16 @@ function geminiCliExportCore(){
         continue;
       }
       if(part.inlineData&&typeof part.inlineData==='object'&&/^image\//i.test(string(part.inlineData.mimeType))){
-        rawBlocks.push({
-          type:'image',
-          media_type:string(part.inlineData.mimeType),
-          data:string(part.inlineData.data)
-        });
+        const data=string(part.inlineData.data),mime=string(part.inlineData.mimeType);
+        const st=imageState||(imageState={usedBytes:0,skipped:0});
+        if(st.usedBytes+data.length>MAX_IMAGE_BUDGET_BYTES){
+          st.skipped++;
+          if(st.skipped===1&&Array.isArray(warnings))warnings.push('gemini_image_budget_exceeded: 25 MB session image limit reached');
+          rawBlocks.push({type:'text',text:'[Image omitted: session 25 MB image budget exceeded]'});
+        }else{
+          st.usedBytes+=data.length;
+          rawBlocks.push({type:'image',media_type:mime,data});
+        }
       }
     }
   }
@@ -170,6 +177,7 @@ function geminiCliExportCore(){
     const filePath=string(opts.path||'session.jsonl').replace(/\\/g,'/');
     let meta={};
     const warnings=[];
+    const imageState={usedBytes:0,skipped:0};
     let malformedLines=0;
 
     // Ordered active timeline + branched rewound timelines
@@ -310,7 +318,7 @@ function geminiCliExportCore(){
         const msgId=(trim(rec.id)||('gem-'+idx))+suffix;
         const blocks=[];
         const textParts=[],thinkParts=[],inlineCalls=[];
-        extractPartsFromContent(rec.content,blocks,textParts,thinkParts,inlineCalls,warnings);
+        extractPartsFromContent(rec.content,blocks,textParts,thinkParts,inlineCalls,warnings,imageState);
         for(const th of list(rec.thoughts)){
           if(!th||typeof th!=='object')continue;
           const desc=trim(th.description),subj=trim(th.subject);

@@ -1,4 +1,5 @@
-function featureWorkerRuntime(core,handler){
+function featureWorkerRuntime(core,handler,options={}){
+  const STREAM_TIMEOUT_MS=Number(options.streamTimeoutMs)>0?Number(options.streamTimeoutMs):30000;
   let generation=0,port=null,active=null,stream=null;
   const emit=(type,token,payload={},transfer=[])=>self.postMessage({type,generation:token.generation,requestId:token.requestId,...payload},transfer);
   const stop=()=>{if(active){active.canceled=true;stream?.reject?.(Object.assign(new Error('Canceled'),{canceled:true}));stream=null;}};
@@ -13,12 +14,12 @@ function featureWorkerRuntime(core,handler){
     stream={requestId:token.requestId,pending:null};
     port.postMessage({type:'streamStart',requestId:token.requestId,generation,uuids});
     try{
-      while(true){await checkpoint(token);const batch=stream?.pending||await new Promise((resolve,reject)=>{if(!stream){reject(Object.assign(new Error('Canceled'),{canceled:true}));return;}stream.resolve=resolve;stream.reject=reject;});if(!stream)await checkpoint(token);stream.pending=null;stream.resolve=null;
+      while(true){await checkpoint(token);const batch=stream?.pending||await new Promise((resolve,reject)=>{if(!stream){reject(Object.assign(new Error('Canceled'),{canceled:true}));return;}const timer=setTimeout(()=>{if(stream&&stream.reject===onReject){stream.resolve=null;stream.reject=null;reject(Object.assign(new Error('Data stream timed out'),{timedOut:true}));}},STREAM_TIMEOUT_MS);const onResolve=v=>{clearTimeout(timer);resolve(v);};const onReject=e=>{clearTimeout(timer);reject(e);};stream.resolve=onResolve;stream.reject=onReject;});if(!stream)await checkpoint(token);stream.pending=null;stream.resolve=null;stream.reject=null;
         token.totalRecords=batch.total;
         for(const record of batch.items||[]){await checkpoint(token);yield record;token.loadedRecords=(token.loadedRecords||0)+1;}
         await checkpoint(token);port.postMessage({type:'batchAck',generation,requestId:token.requestId,batchId:batch.batchId});if(batch.done)return;
       }
-    }finally{port?.postMessage({type:'streamCancel',generation,requestId:token.requestId});if(stream?.requestId===token.requestId)stream=null;}
+    }finally{try{port?.postMessage({type:'streamCancel',generation,requestId:token.requestId});}catch{}if(stream?.requestId===token.requestId)stream=null;}
   }
   self.onmessage=event=>{
     const message=event.data||{};

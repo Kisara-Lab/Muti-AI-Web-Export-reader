@@ -67,6 +67,10 @@ function renderGptViews(block, location = '') {
       const badge = add(header, 'span', t('历史记录中不可执行'));
       badge.className = 'gpt-card-badge';
     }
+    if (view.truncated) {
+      const badge = add(header, 'span', t('已截断'));
+      badge.className = 'gpt-card-badge';
+    }
     if (view.description) {
       const desc = add(card, 'p', view.description);
       desc.className = 'gpt-card-desc';
@@ -227,6 +231,10 @@ function renderGptViews(block, location = '') {
       details.className = 'gpt-card-details';
       add(details, 'summary', t('查看导出信息'));
       add(details, 'pre', view.details);
+      if (view.truncated) {
+        const warn = add(details, 'p', t('部分导出详情因长度/层级限制已截断，完整内容见原始导出包。'));
+        warn.className = 'gpt-card-muted';
+      }
     }
   }
   return host.outerHTML;

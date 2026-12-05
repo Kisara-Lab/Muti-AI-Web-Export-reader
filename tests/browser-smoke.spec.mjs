@@ -296,3 +296,62 @@ test('UI redesign groups Steps timeline, renders Sources chips, table-scroll, of
   await expect.poll(()=>page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())).toBe('#e07a54');
   expect(errors).toEqual([]);
 });
+
+test('esc handles nullish values (#36) and preparePdfConversation restores Mermaid theme (#37)',async({page})=>{
+  const errors=await openViewer(page);
+  const escChecks=await page.evaluate(()=>({
+    escNull:esc(null),
+    escUndef:esc(undefined),
+    escHtml:esc('<a&b>"\''),
+    escAttrNull:escAttr(null),
+    escAttrQuote:escAttr(`"a'b"`)
+  }));
+  expect(escChecks.escNull).toBe('');
+  expect(escChecks.escUndef).toBe('');
+  expect(escChecks.escHtml).toBe('&lt;a&amp;b&gt;"\'');
+  expect(escChecks.escAttrNull).toBe('');
+  expect(escChecks.escAttrQuote).toBe('&quot;a&#39;b&quot;');
+
+  const mermaidRes=await page.evaluate(async()=>{
+    const conv={
+      uuid:'mermaid-pdf-theme',
+      name:'Mermaid PDF Test',
+      chat_messages:[
+        {uuid:'m1',sender:'human',created_at:'2026-06-01T10:00:00Z',content:[{type:'text',text:'show diagram'}]},
+        {uuid:'m2',parent_message_uuid:'m1',sender:'assistant',created_at:'2026-06-01T10:00:01Z',content:[{type:'text',text:'```mermaid\ngraph TD\nA-->B\n```'}]}
+      ]
+    };
+    await ingestData(JSON.stringify([conv]),[],null,[],{textContent:''});
+    await openConv('mermaid-pdf-theme');
+    if(document.documentElement.getAttribute('data-theme')!=='dark')toggleTheme();
+    const calls=[];
+    const prev=window.mermaid;
+    if(prev&&typeof prev.initialize==='function'){
+      const origInit=prev.initialize.bind(prev);
+      prev.initialize=cfg=>{calls.push(cfg);return origInit(cfg);};
+      mermaidInitializedTheme='dark';
+    }else{
+      window.mermaid={initialize(cfg){calls.push(cfg);},async run(){}};
+      mermaidInitializedTheme='dark';
+    }
+    const html=await preparePdfConversation(currentConv);
+    const expectedCfg=mermaidThemeConfig(true);
+    return {
+      firstTheme:calls[0]?.theme,
+      lastTheme:calls.at(-1)?.theme,
+      lastDarkMode:calls.at(-1)?.themeVariables?.darkMode,
+      expectedTheme:expectedCfg.theme,
+      expectedDarkMode:expectedCfg.themeVariables?.darkMode,
+      restoredTheme:mermaidInitializedTheme,
+      docTheme:document.documentElement.getAttribute('data-theme'),
+      hasMermaid:html.includes('mermaid')
+    };
+  });
+  expect(mermaidRes.docTheme).toBe('dark');
+  expect(mermaidRes.hasMermaid).toBe(true);
+  expect(mermaidRes.firstTheme).toBe('default');
+  expect(mermaidRes.lastTheme).toBe(mermaidRes.expectedTheme);
+  expect(mermaidRes.lastDarkMode).toBe(mermaidRes.expectedDarkMode);
+  expect(mermaidRes.restoredTheme).toBe('dark');
+  expect(errors).toEqual([]);
+});

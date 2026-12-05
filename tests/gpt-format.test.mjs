@@ -78,3 +78,37 @@ test('P0/P1 regressions: TypeScript/HTML/LaTeX stay intact, ms/0 timestamps, con
   const treeWithOtherChoice=core.tree(converted,'longest',{['gpt:p1-rich:nonexistent']:0});
   assert.equal(treeWithOtherChoice.messages.at(-1).originalNodeId,'leafB');
 });
+
+test('boundedDetails signals all truncation limits, preserves UTF-16 surrogates, and marks gptViews (#45)',()=>{
+  const ok=gpt.boundedDetails({ok:true,nested:['a','b']});
+  assert.equal(ok.exceeded,false);
+  assert.ok(!ok.text.includes('__truncated__'));
+
+  const byNodes=gpt.boundedDetails(Array.from({length:10},(_,a)=>Array.from({length:30},(_,b)=>a*30+b)));
+  assert.equal(byNodes.exceeded,true);
+  assert.ok(byNodes.text.includes('__truncated__'));
+  assert.ok(!byNodes.text.includes('[limit]'));
+
+  const byDepth=gpt.boundedDetails({a:{b:{c:{d:{e:{f:{g:{h:1}}}}}}}});
+  assert.equal(byDepth.exceeded,true);
+  assert.ok(byDepth.text.includes('__truncated__'));
+
+  assert.equal(gpt.boundedDetails('x'.repeat(600)).exceeded,true);
+  assert.equal(gpt.boundedDetails(Array(40).fill(1)).exceeded,true);
+
+  const manyKeys=Object.fromEntries(Array.from({length:35},(_,i)=>['k'+i,i]));
+  assert.equal(gpt.boundedDetails(manyKeys).exceeded,true);
+  assert.equal(gpt.boundedDetails({['k'.repeat(70)]:1}).exceeded,true);
+
+  const largeSerialized=gpt.boundedDetails(Array.from({length:25},(_,i)=>('v'+i).repeat(200)));
+  assert.equal(largeSerialized.exceeded,true);
+  assert.ok(largeSerialized.text.length<=8192);
+
+  const emojiSlice=gpt.boundedDetails('😀'.repeat(300));
+  assert.equal(emojiSlice.exceeded,true);
+  assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(emojiSlice.text));
+
+  const viewRes=gpt.parseText('\ue200cite\ue202turn0search0_'+'x'.repeat(600)+'\ue201');
+  assert.equal(viewRes.views[0].kind,'missing');
+  assert.equal(viewRes.views[0].truncated,true);
+});

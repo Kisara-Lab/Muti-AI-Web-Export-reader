@@ -270,12 +270,13 @@ function importWorkerMain(){
               const wbBuf=files[name].file?await files[name].file.arrayBuffer():await files[name].async('arraybuffer');
               const wbZip=await JSZip.loadAsync(wbBuf);
               const workbookXml=wbZip.files['xl/workbook.xml']?await wbZip.files['xl/workbook.xml'].async('text'):'';
+              const relsXml=wbZip.files['xl/_rels/workbook.xml.rels']?await wbZip.files['xl/_rels/workbook.xml.rels'].async('text'):'';
               const sharedStringsXml=wbZip.files['xl/sharedStrings.xml']?await wbZip.files['xl/sharedStrings.xml'].async('text'):'';
               const sheets=Object.create(null);
               for(const sname of Object.keys(wbZip.files)){
-                if(/^xl\/worksheets\/sheet\d+\.xml$/i.test(sname))sheets[sname]=await wbZip.files[sname].async('text');
+                if(/^xl\/worksheets\/[^/]+\.xml$/i.test(sname))sheets[sname]=await wbZip.files[sname].async('text');
               }
-              const parsedWb=pplx.parseWorkbook({workbookXml,sharedStringsXml,sheets});
+              const parsedWb=pplx.parseWorkbook({workbookXml,relsXml,sharedStringsXml,sheets});
               users.push(...parsedWb.users);projects.push(...parsedWb.projects);for(const acc of parsedWb.accounts)accounts.add(acc);
             }catch{}
             continue;

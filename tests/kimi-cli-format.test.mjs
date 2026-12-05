@@ -197,3 +197,24 @@ test('Kimi CLI handles _system_prompt-only diagnostic stub session + kimi.log er
   assert.ok(nc.chat_messages.some(m=>m.sender==='human'&&m.content?.some(b=>b.text==='Inspect failing test')));
   assert.ok(nc.chat_messages.some(m=>m.sender==='assistant'&&m.content?.some(b=>String(b.text||'').includes('Fixed assertion'))));
 });
+
+test('Kimi format detection scans past line 40 and warns/recovers plain user-assistant JSONL (#47)',async()=>{
+  const kimi=loadKimiCli();
+  const plainChat=[];
+  for(let i=0;i<60;i++){
+    plainChat.push({role:'user',content:'Turn '+i});
+    plainChat.push({role:'assistant',content:'Reply '+i});
+  }
+  const lateContext=plainChat.map(o=>JSON.stringify(o)).join('\n')+'\n'+JSON.stringify({role:'_usage',usage:{input_other:10,output:5}});
+  assert.equal(kimi.isKimiContextJsonlText(lateContext),true);
+  const parsedLate=await kimi.parseSessionAsync(lateContext,{sessionId:'late-kimi-1',workDir:'/workspace/late'});
+  assert.equal(parsedLate.conversation.chat_messages.length,120);
+  assert.ok(!(parsedLate.conversation.importWarnings||[]).some(w=>w.startsWith('kimi_detect_failed:')));
+
+  const pureChatOnly=plainChat.slice(0,4).map(o=>JSON.stringify(o)).join('\n');
+  assert.equal(kimi.isKimiContextJsonlText(pureChatOnly),false);
+  const recovered=await kimi.parseSessionAsync(pureChatOnly,{sessionId:'plain-kimi-1',workDir:'/workspace/plain'});
+  assert.ok(recovered.conversation);
+  assert.equal(recovered.conversation.chat_messages.length,4);
+  assert.ok(recovered.conversation.importWarnings.some(w=>w.startsWith('kimi_detect_failed:')));
+});

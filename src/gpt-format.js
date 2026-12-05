@@ -3,6 +3,7 @@ function gptExportCore(){
   const list=value=>Array.isArray(value)?value:[];
   const string=value=>typeof value==='string'?value:'';
   const bounded=value=>string(value).slice(0,8192);
+  const safeSlice=(value,limit)=>{const s=string(value);if(s.length<=limit)return s;let end=limit;const code=s.charCodeAt(end-1);if(code>=0xD800&&code<=0xDBFF)end--;return s.slice(0,end);};
   const safeUrl=value=>{try{const url=new URL(string(value));return /^(https?:)$/.test(url.protocol)&&!url.username&&!url.password?url.href:'';}catch{return '';}};
   const escape=value=>string(value).replace(/[\\`*{}\[\]<>_!|]/g,'\\$&').replace(/[\r\n]+/g,' ');
   const link=(label,url)=>safeUrl(url)?'['+escape(label||url)+'](<'+safeUrl(url).replace(/[<>]/g,encodeURIComponent)+'>)':escape(label);
@@ -24,9 +25,24 @@ function gptExportCore(){
   }
   function boundedDetails(value){
     let nodes=0,exceeded=false;
-    const visit=(item,depth)=>{if(++nodes>256||depth>6){exceeded=true;return '[limit]';}if(typeof item==='string')return item.slice(0,512);if(item===null||typeof item==='number'||typeof item==='boolean')return item;if(Array.isArray(item))return item.slice(0,32).map(child=>visit(child,depth+1));if(item&&typeof item==='object'){const result=Object.create(null);for(const key of Object.keys(item).slice(0,32))result[key.slice(0,64)]=visit(item[key],depth+1);return result;}return null;};
-    return {text:JSON.stringify(visit(value,0),null,2).slice(0,8192),exceeded};
+    const visit=(item,depth)=>{
+      if(++nodes>256||depth>6){exceeded=true;return {__truncated__:true};}
+      if(typeof item==='string'){if(item.length>512){exceeded=true;return safeSlice(item,512);}return item;}
+      if(item===null||typeof item==='number'||typeof item==='boolean')return item;
+      if(Array.isArray(item)){if(item.length>32)exceeded=true;return item.slice(0,32).map(child=>visit(child,depth+1));}
+      if(item&&typeof item==='object'){
+        const result=Object.create(null),keys=Object.keys(item);
+        if(keys.length>32)exceeded=true;
+        for(const key of keys.slice(0,32)){if(key.length>64)exceeded=true;result[safeSlice(key,64)]=visit(item[key],depth+1);}
+        return result;
+      }
+      return null;
+    };
+    const serialized=JSON.stringify(visit(value,0),null,2)||'';
+    if(serialized.length>8192)exceeded=true;
+    return {text:safeSlice(serialized,8192),exceeded};
   }
+  const detailProps=value=>{const detail=boundedDetails(value);return detail.exceeded?{details:detail.text,truncated:true}:{details:detail.text};};
   function referenceIndex(references,metadata={}){
     const index=new Map();
     for(const reference of references){
@@ -63,7 +79,7 @@ function gptExportCore(){
           if(/^L\d+(?:-L?\d+)?$/.test(id))return ' '+id;
           const places=references.filter(ref=>ref.type==='map').flatMap(ref=>list(ref.entities)).concat(Object.values(metadata.view_state?.widgets||{}).flatMap(widget=>list(widget?.points))),place=/business\d+$/.test(id)?places.find(point=>list(point.refs).some(ref=>ref.ref_type+ref.ref_index===suffix(id))):null;
           const source=(groupValid?groupItems.find(item=>list(item.refs).some(ref=>ref.ref_type+ref.ref_index===suffix(id))):null)||index.get(id)||(place?{title:place.name,url:place.entity?.website_url}:null);
-          if(!source){views.push({kind:'missing',title:'来源数据缺失 / Source data missing',details:boundedDetails({marker:raw}).text});return '[来源数据缺失 / Source data missing]';}
+          if(!source){views.push({kind:'missing',title:'来源数据缺失 / Source data missing',...detailProps({marker:raw})});return '[来源数据缺失 / Source data missing]';}
           return addCitation(id,source);
         }).join(' ');
       }
@@ -89,9 +105,9 @@ function gptExportCore(){
         const dil=references.find(ref=>ref.type==='dil')?.dil,widgets=Object.values(metadata.view_state?.widgets||{}),state=widgets.find(widget=>widget?.kind)||dil?.initialState||{},labels=[];let count=0,limited=false;
         const walk=(node,depth)=>{if(!node||typeof node!=='object')return;if(++count>256||depth>12){limited=true;return;}if(!['Basic','Box','Show','Button','Text','Stack','Row','Column'].includes(node.type))return;for(const key of ['text','label','$label']){const value=node[key];if(typeof value==='string'&&!/[${}]|\b(?:state|function)\b/.test(value))labels.push(bounded(value));}for(const child of list(node.children).slice(0,64))walk(child,depth+1);};walk(dil,0);
         for(const key of ['file_label','photo_label','video_label','media_label','camera_label'])if(typeof state[key]==='string')labels.push(bounded(state[key]));
-        const buttons=[...new Set(labels)].slice(0,32);views.push({kind:'disabled',title:'历史组件 / Historical component',buttons,details:buttons.length&&!limited?'':boundedDetails({kind,payload,limited}).text});return '\n\n'+(buttons.length?buttons.map(escape).join(' · '):'组件数据缺失 / Component data missing')+' — 历史记录中不可执行 / Unavailable in history\n\n';
+        const buttons=[...new Set(labels)].slice(0,32),disabledDetails=buttons.length&&!limited?{details:''}:detailProps({kind,payload,limited});if(limited)disabledDetails.truncated=true;views.push({kind:'disabled',title:'历史组件 / Historical component',buttons,...disabledDetails});return '\n\n'+(buttons.length?buttons.map(escape).join(' · '):'组件数据缺失 / Component data missing')+' — 历史记录中不可执行 / Unavailable in history\n\n';
       }
-      views.push({kind:'unknown',title:'未知组件 / Unknown component',details:boundedDetails({kind,payload,reference}).text});return '[未知组件 / Unknown component]';
+      views.push({kind:'unknown',title:'未知组件 / Unknown component',...detailProps({kind,payload,reference})});return '[未知组件 / Unknown component]';
     }
     while(cursor<text.length){
       const lineStart=cursor===0||text[cursor-1]==='\n';
@@ -184,7 +200,7 @@ function gptExportCore(){
             const id=pointerId(part.asset_pointer||part.audio_asset_pointer?.asset_pointer);
             if(id)extraAttachments.push({file_name:id+'.wav',file_type:'audio/wav',file_id:id,file_path:id+'.wav'});
           }else{
-            blocks.push({type:'text',text:'[非文本内容 / Non-text content]',gptViews:[{kind:'unknown',title:string(part?.content_type),details:boundedDetails(part).text}]});
+            blocks.push({type:'text',text:'[非文本内容 / Non-text content]',gptViews:[{kind:'unknown',title:string(part?.content_type),...detailProps(part)}]});
           }
         }
       }else if(content.content_type==='reasoning_recap'){
@@ -213,7 +229,7 @@ function gptExportCore(){
         const prompt=[string(content.user_profile),string(content.user_instructions),string(content.model_set_context)].filter(Boolean).join('\n\n');
         blocks.push({type:'injected_prompt_block',injection_source:content.content_type,prompt});
       }else{
-        blocks.push({type:'text',text:'[未知内容 / Unknown content]',gptViews:[{kind:'unknown',title:bounded(content.content_type),details:boundedDetails(content).text}]});
+        blocks.push({type:'text',text:'[未知内容 / Unknown content]',gptViews:[{kind:'unknown',title:bounded(content.content_type),...detailProps(content)}]});
       }
       if(list(metadata.content_references).some(reference=>reference.type==='client_defined_widget')&&!blocks.some(block=>block.gptProgram||block.gptViews?.some(view=>view.kind==='disabled')))blocks.push({type:'text',text:'[组件数据缺失 / Component data missing]',gptViews:[{kind:'unknown',title:'历史组件 / Historical component',details:'client_defined_widget: exported data unavailable'}]});
       const mappedAttachments=list(metadata.attachments).map(att=>({file_name:string(att.name),file_type:string(att.mime_type),file_id:string(att.id),library_file_id:string(att.library_file_id),file_path:string(att.id)+'.dat',file_size:att.size}));

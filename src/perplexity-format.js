@@ -190,22 +190,71 @@ function perplexityExportCore(){
     return result;
   }
 
-  function parseWorkbook({workbookXml='',sharedStringsXml='',sheets={}}={}){
+  function resolveRelTarget(target){
+    const raw=unescapeXml(string(target)).replace(/\\/g,'/').trim();
+    if(!raw)return '';
+    const base=raw.startsWith('/')?raw.replace(/^\/+/,''):'xl/'+raw;
+    const parts=[];
+    for(const seg of base.split('/')){
+      if(!seg||seg==='.')continue;
+      if(seg==='..')parts.pop();
+      else parts.push(seg);
+    }
+    return parts.join('/').toLowerCase();
+  }
+
+  function parseWorkbook({workbookXml='',relsXml='',sharedStringsXml='',sheets={}}={}){
     const shared=parseSharedStrings(sharedStringsXml);
-    const sheetNames=[];
-    for(const m of string(workbookXml).matchAll(/<sheet\b[^>]*\bname="([^"]+)"[^>]*>/gi)){
-      sheetNames.push(unescapeXml(m[1]));
+    const warnings=[];
+    const rels=new Map();
+    for(const m of string(relsXml).matchAll(/<Relationship\b([^>]*)>/gi)){
+      const attrs=m[1];
+      const id=/\bId="([^"]+)"/i.exec(attrs)?.[1];
+      const target=/\bTarget="([^"]+)"/i.exec(attrs)?.[1];
+      const type=/\bType="([^"]*)"/i.exec(attrs)?.[1]||'';
+      if(id&&target)rels.set(unescapeXml(id),{target:resolveRelTarget(target),type:unescapeXml(type)});
+    }
+    const sheetDefs=[];
+    for(const m of string(workbookXml).matchAll(/<sheet\b([^>]*)>/gi)){
+      const attrs=m[1];
+      const name=unescapeXml(/\bname="([^"]*)"/i.exec(attrs)?.[1]??'');
+      const rid=unescapeXml(/\br:id="([^"]+)"/i.exec(attrs)?.[1]??'');
+      if(name||rid)sheetDefs.push({name:name||rid,rid});
+    }
+    const sheetLookup=new Map();
+    for(const [k,xml]of Object.entries(sheets||{})){
+      const norm=string(k).replace(/\\/g,'/').replace(/^\/+/,'').toLowerCase();
+      sheetLookup.set(norm,xml);
     }
     const byName=Object.create(null);
-    const orderedKeys=Object.keys(sheets).sort((a,b)=>{
-      const na=Number(/sheet(\d+)\.xml$/i.exec(a)?.[1]??0);
-      const nb=Number(/sheet(\d+)\.xml$/i.exec(b)?.[1]??0);
-      return na-nb||a.localeCompare(b);
-    });
-    orderedKeys.forEach((key,idx)=>{
-      const name=sheetNames[idx]||key;
-      byName[name]=rowsToObjects(parseSheetRows(sheets[key],shared));
-    });
+    if(rels.size>0){
+      for(const def of sheetDefs){
+        const rel=def.rid?rels.get(def.rid):null;
+        if(!rel){warnings.push('xlsx_sheet_unmapped:'+def.name);continue;}
+        if(/chartsheet|dialogsheet/i.test(rel.type)){warnings.push('xlsx_non_worksheet_skipped:'+def.name);continue;}
+        const xml=sheetLookup.get(rel.target);
+        if(xml)byName[def.name]=rowsToObjects(parseSheetRows(xml,shared));
+        else warnings.push('xlsx_sheet_unmapped:'+def.name);
+      }
+    }else{
+      const orderedKeys=Object.keys(sheets||{}).sort((a,b)=>{
+        const na=Number(/sheet(\d+)\.xml$/i.exec(a)?.[1]??0);
+        const nb=Number(/sheet(\d+)\.xml$/i.exec(b)?.[1]??0);
+        return na-nb||a.localeCompare(b);
+      });
+      if(sheetDefs.length&&sheetDefs.length!==orderedKeys.length){
+        warnings.push('xlsx_sheet_count_mismatch:'+sheetDefs.length+':'+orderedKeys.length);
+      }
+      orderedKeys.forEach((key,idx)=>{
+        const name=sheetDefs[idx]?.name;
+        if(!name){warnings.push('xlsx_sheet_unmapped:'+key);byName[key]=rowsToObjects(parseSheetRows(sheets[key],shared));return;}
+        byName[name]=rowsToObjects(parseSheetRows(sheets[key],shared));
+      });
+      for(let i=orderedKeys.length;i<sheetDefs.length;i++)warnings.push('xlsx_sheet_unmapped:'+sheetDefs[i].name);
+    }
+    if(sheetDefs.length>0&&!byName['User Profile']&&!byName['Account Information']&&!byName['User Preferences']){
+      warnings.push('xlsx_missing_sheet:User Profile');
+    }
 
     const profile=byName['User Profile']?.[0]||null;
     const prefs=byName['User Preferences']?.[0]||null;
@@ -244,7 +293,7 @@ function perplexityExportCore(){
         docs:[]
       });
     }
-    return {users,accounts,projects};
+    return {users,accounts,projects,warnings};
   }
 
   return {isConversation,isExport,parseDate,convert,convertAsync,parseWorkbook};

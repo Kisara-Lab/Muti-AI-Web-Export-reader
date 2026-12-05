@@ -46,9 +46,11 @@ function analyticsWorkerMain(){
   async function ensureIndex(token){
     if(index)return;
     const conversations=[],models=new Set(['']),roles=new Set();let min=null,max=null;
+    const safeParseRecord=raw=>{if(raw&&typeof raw==='object')return raw;if(typeof raw!=='string')return null;try{const parsed=JSON.parse(raw.replace(/^\uFEFF/,''));return parsed&&typeof parsed==='object'?parsed:null;}catch{return null;}};
     async function* indexRecords(){
     for await(const record of records(token)){
-      const conversation=JSON.parse(record.raw),messages=Array.isArray(conversation.chat_messages)?conversation.chat_messages:[],rows=[];
+      const conversation=safeParseRecord(record.raw);if(!conversation)continue;
+      const messages=Array.isArray(conversation.chat_messages)?conversation.chat_messages:[],rows=[];
       for(let messageIndex=0;messageIndex<messages.length;messageIndex++){
         if(messageIndex%128===0){await checkpoint(token);emit('progress',token.requestId,{loaded:conversations.length+messageIndex/Math.max(1,messages.length),total:settings.totalConversations,phase:'index'});}
         const message=messages[messageIndex],timestamp=Date.parse(message.created_at||message.updated_at||''),day=Number.isFinite(timestamp)?dayNumber(dayKey(new Date(timestamp))):null;
@@ -183,7 +185,7 @@ function analyticsWorkerMain(){
         const key='overview:'+JSON.stringify([generation,message.stopwordVersion,message.customStopZh]);
         result=cache.get(key);
         if(result){cache.delete(key);cache.set(key,result);}
-        else{result=await shared.calculateAnalytics(records(token),record=>JSON.parse(record.raw),message.customStopZh,async detail=>{await checkpoint(token);if(detail)emit('progress',token.requestId,{loaded:detail.done+detail.messageIndex/Math.max(1,detail.totalMessages),total:settings.totalConversations,phase:'overview'});});cache.set(key,result);while(cache.size>12)cache.delete(cache.keys().next().value);}
+        else{result=await shared.calculateAnalytics(records(token),record=>{if(record?.raw&&typeof record.raw==='object')return record.raw;try{return JSON.parse(String(record?.raw||'').replace(/^\uFEFF/,''));}catch{return null;}},message.customStopZh,async detail=>{await checkpoint(token);if(detail)emit('progress',token.requestId,{loaded:detail.done+detail.messageIndex/Math.max(1,detail.totalMessages),total:settings.totalConversations,phase:'overview'});});cache.set(key,result);while(cache.size>12)cache.delete(cache.keys().next().value);}
       }else result=await(message.type==='query'?query(token,message):drilldown(token,message));
       await checkpoint(token,true);active=null;emit('result',message.requestId,{result,mode:message.type});
     }).catch(error=>{if(error.canceled)return;if(active===token){active=null;emit('error',message.requestId,{error:error.message});}});

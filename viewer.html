@@ -2,9 +2,10 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JcBE4Pt8G9dL1kVLmmxEJnB9FTXN4+W91FAcUII+ba4=' 'sha256-tMIvewdj4Er6it91vRKx68b9zhu5Sxm35MV7o9YOuqs=' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com blob:; script-src-attr 'none'; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; img-src blob: data: https: http:; font-src data:; connect-src blob:; worker-src blob:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XwfBaset9/KXrB9vpvzFFlBJzpDTpxZl74aSjlgrObQ=' 'sha256-tMIvewdj4Er6it91vRKx68b9zhu5Sxm35MV7o9YOuqs=' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com blob:; script-src-attr 'none'; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; img-src blob: data: https: http:; font-src data:; connect-src blob:; worker-src blob:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="app-version" content="2.2.0">
 <title>Multi-AI Web Export Reader — Local 9-Platform AI &amp; Coding Agent Viewer</title>
 <style>
 /* ── Light theme (Warm Atelier Paper) ── */
@@ -802,6 +803,8 @@ mark.cs.active { background:var(--accent); color:#fff; }
 .redaction-mini-btn:disabled { opacity:.45; cursor:not-allowed; }
 .redaction-dict-persist { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding-top:7px; border-top:1px dashed var(--border); }
 .redaction-persist-label { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; color:var(--text2); cursor:pointer; }
+.redaction-persist-warn { margin-top:7px; padding:6px 9px; border-radius:7px; border:1px solid color-mix(in srgb,var(--orange) 35%,var(--border)); background:color-mix(in srgb,var(--orange) 9%,var(--bg2)); color:var(--orange); font-size:11px; line-height:1.45; }
+.redaction-persist-warn.is-error { border-color:color-mix(in srgb,var(--red) 45%,var(--border)); background:color-mix(in srgb,var(--red) 10%,var(--bg2)); color:var(--red); font-weight:550; }
 .redaction-preview { margin-top:5px; color:var(--text2); font-family:ui-monospace,SFMono-Regular,Consolas,monospace; word-break:break-all; }
 .redaction-reason { margin-top:4px; color:var(--text3); }
 .redaction-actions { position:sticky; bottom:-22px; z-index:2; display:flex; justify-content:flex-end; gap:8px; margin:14px -24px -22px; padding:12px 24px; background:var(--bg2); border-top:1px solid var(--border); border-radius:0 0 16px 16px; }
@@ -2710,14 +2713,65 @@ function exportFormatCore(){
     if(!match)return{fields:{},body:raw,warning:raw.startsWith('---\n')||raw.startsWith('---\r\n')};
     const fields=Object.create(null);let warning=false;
     const scalar=s=>{s=s.trim();if(/^".*"$/.test(s)){try{return JSON.parse(s);}catch{throw Error();}}if(/^'.*'$/.test(s))return s.slice(1,-1).replace(/''/g,"'");if(/^[!&*{|>]/.test(s))throw Error();return s;};
-    let listKey=null;
+    const parseBlockHeader=s=>{
+      const bm=s.trim().match(/^([|>])([+-]?[1-9]?|[1-9]?[+-]?)(?:\s+#.*)?$/);
+      if(!bm)return null;
+      const mod=bm[2]||'',indM=mod.match(/[1-9]/),chompM=mod.match(/[+-]/);
+      return{fold:bm[1]==='>',chomp:chompM?chompM[0]:'',explicitIndent:indM?Number(indM[0]):0};
+    };
+    const finalizeBlock=blk=>{
+      let indent=blk.explicitIndent?blk.baseIndent+blk.explicitIndent:0;
+      if(!indent){
+        for(const l of blk.lines){if(l.trim()){indent=l.match(/^(\s*)/)[1].length;break;}}
+      }
+      if(!indent||indent<=blk.baseIndent)return blk.chomp==='+'?'\n'.repeat(blk.lines.length):'';
+      const parsed=[];
+      for(const l of blk.lines){
+        if(!l.trim()){parsed.push({blank:true,text:''});continue;}
+        const li=l.match(/^(\s*)/)[1].length;
+        if(li<indent&&blk.explicitIndent){warning=true;return '';}
+        parsed.push({blank:false,text:l.slice(indent)});
+      }
+      let leadBlanks=0;while(leadBlanks<parsed.length&&parsed[leadBlanks].blank)leadBlanks++;
+      let trailBlanks=0;while(trailBlanks<parsed.length-leadBlanks&&parsed[parsed.length-1-trailBlanks].blank)trailBlanks++;
+      const core=parsed.slice(leadBlanks,parsed.length-trailBlanks);
+      if(!core.length){return blk.chomp==='+'?'\n'.repeat(parsed.length):'';}
+      let out='\n'.repeat(leadBlanks);
+      if(!blk.fold){
+        out+=core.map(x=>x.blank?'':x.text).join('\n');
+      }else{
+        let i=0;
+        while(i<core.length){
+          const cur=core[i];out+=cur.text;i++;
+          if(i>=core.length)break;
+          let blanks=0;while(i<core.length&&core[i].blank){blanks++;i++;}
+          const next=core[i];
+          const curMore=/^\s/.test(cur.text),nextMore=/^\s/.test(next.text);
+          if(curMore||nextMore)out+='\n'+'\n'.repeat(blanks);
+          else out+=blanks===0?' ':'\n'.repeat(blanks);
+        }
+      }
+      if(blk.chomp==='+')out+='\n'.repeat(trailBlanks+1);
+      return out;
+    };
+    let listKey=null,pendingBlock=null;
+    const flushBlock=()=>{if(pendingBlock){fields[pendingBlock.key]=finalizeBlock(pendingBlock);pendingBlock=null;}};
     for(const line of match[1].split(/\r?\n/)){
+      if(pendingBlock){
+        if(!line.trim()){pendingBlock.lines.push(line);continue;}
+        const ind=line.match(/^(\s*)/)[1].length;
+        if(ind>pendingBlock.baseIndent){pendingBlock.lines.push(line);continue;}
+        flushBlock();
+      }
       if(!line.trim()||line.trim().startsWith('#'))continue;
       const item=line.match(/^\s+-\s+(.*)$/);if(item&&listKey){try{if(!Array.isArray(fields[listKey]))fields[listKey]=[];fields[listKey].push(scalar(item[1]));}catch{warning=true;}continue;}
-      const sub=line.match(/^\s+([A-Za-z_][\w.-]*):\s*(.*)$/);if(sub&&listKey){try{fields[listKey+'.'+sub[1]]=sub[2]?scalar(sub[2]):'';}catch{warning=true;}continue;}
+      const sub=line.match(/^(\s+)([A-Za-z_][\w.-]*):\s*(.*)$/);if(sub&&listKey){const subKey=listKey+'.'+sub[2],blk=parseBlockHeader(sub[3]);if(blk){pendingBlock={key:subKey,baseIndent:sub[1].length,lines:[],...blk};continue;}try{fields[subKey]=sub[3]?scalar(sub[3]):'';}catch{warning=true;}continue;}
       const m=line.match(/^([A-Za-z_][\w-]*):\s*(.*)$/);if(!m){warning=true;continue;}
-      listKey=null;try{if(!m[2]){fields[m[1]]=[];listKey=m[1];}else if(m[2].startsWith('[')){if(!m[2].endsWith(']'))throw Error();const parts=m[2].slice(1,-1).match(/"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^,]+/g)||[];fields[m[1]]=parts.map(scalar);}else fields[m[1]]=scalar(m[2]);}catch{warning=true;}
+      listKey=null;
+      const blk=parseBlockHeader(m[2]);if(blk){pendingBlock={key:m[1],baseIndent:0,lines:[],...blk};continue;}
+      try{if(!m[2]){fields[m[1]]=[];listKey=m[1];}else if(m[2].startsWith('[')){if(!m[2].endsWith(']'))throw Error();const parts=m[2].slice(1,-1).match(/"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^,]+/g)||[];fields[m[1]]=parts.map(scalar);}else fields[m[1]]=scalar(m[2]);}catch{warning=true;}
     }
+    flushBlock();
     return{fields,body:warning?raw:raw.slice(match[0].length),warning};
   }
   function memory(path,content,updated_at='',source=''){
@@ -2725,7 +2779,30 @@ function exportFormatCore(){
     return{path,projectKey:project?.[1]||'',isIndex:!!project&&path.endsWith('/index.md'),name:String(parsed.fields.name||path.split('/').pop().replace(/\.md$/i,'')),description:String(parsed.fields.description||''),fields:parsed.fields,body:parsed.body,raw:String(content||''),warning:parsed.warning,updated_at,source};
   }
   function memoryFiles(value,source){return array(value?.memory_files).map(f=>memory(f.path,f.content,f.updated_at||'',source));}
-  return{sha256,downloadUrl,manifest,logicalPath,frontmatter,memory,memoryFiles};
+  function safeMarkdownUrl(value){
+    const raw=String(value||'').trim();
+    if(!raw||/[\u0000-\u0020\u007f]/.test(raw))return '';
+    try{const url=new URL(raw);return /^https?:$/i.test(url.protocol)&&!url.username&&!url.password?url.href:'';}catch{return '';}
+  }
+  function escapeMarkdownText(value){
+    return String(value??'').replace(/[\\`*{}\[\]<>_!|]/g,'\\$&').replace(/[\r\n]+/g,' ');
+  }
+  function escapeMarkdownHeading(value){
+    return String(value??'').replace(/[\r\n]+/g,' ').trim().replace(/[\\`#[\]<>()]/g,'\\$&');
+  }
+  function formatMarkdownLink(label,url){
+    const href=safeMarkdownUrl(url);
+    return href?'['+escapeMarkdownText(label||href)+'](<'+href.replace(/[<>]/g,encodeURIComponent)+'>)':escapeMarkdownText(label||'');
+  }
+  function formatMarkdownFence(content,lang=''){
+    const body=String(content??'');
+    let maxRun=3;
+    for(const match of body.matchAll(/`+/g))if(match[0].length>maxRun)maxRun=match[0].length;
+    const fence='`'.repeat(maxRun+1);
+    const safeLang=String(lang||'').replace(/[^a-zA-Z0-9_+-]/g,'');
+    return fence+safeLang+'\n'+body+(body&&!body.endsWith('\n')?'\n':body?'':'\n')+fence;
+  }
+  return{sha256,downloadUrl,manifest,logicalPath,frontmatter,memory,memoryFiles,safeMarkdownUrl,escapeMarkdownText,escapeMarkdownHeading,formatMarkdownLink,formatMarkdownFence};
 }
 
 function gptDilCore(){
@@ -2865,6 +2942,7 @@ function gptExportCore(){
   const list=value=>Array.isArray(value)?value:[];
   const string=value=>typeof value==='string'?value:'';
   const bounded=value=>string(value).slice(0,8192);
+  const safeSlice=(value,limit)=>{const s=string(value);if(s.length<=limit)return s;let end=limit;const code=s.charCodeAt(end-1);if(code>=0xD800&&code<=0xDBFF)end--;return s.slice(0,end);};
   const safeUrl=value=>{try{const url=new URL(string(value));return /^(https?:)$/.test(url.protocol)&&!url.username&&!url.password?url.href:'';}catch{return '';}};
   const escape=value=>string(value).replace(/[\\`*{}\[\]<>_!|]/g,'\\$&').replace(/[\r\n]+/g,' ');
   const link=(label,url)=>safeUrl(url)?'['+escape(label||url)+'](<'+safeUrl(url).replace(/[<>]/g,encodeURIComponent)+'>)':escape(label);
@@ -2886,9 +2964,24 @@ function gptExportCore(){
   }
   function boundedDetails(value){
     let nodes=0,exceeded=false;
-    const visit=(item,depth)=>{if(++nodes>256||depth>6){exceeded=true;return '[limit]';}if(typeof item==='string')return item.slice(0,512);if(item===null||typeof item==='number'||typeof item==='boolean')return item;if(Array.isArray(item))return item.slice(0,32).map(child=>visit(child,depth+1));if(item&&typeof item==='object'){const result=Object.create(null);for(const key of Object.keys(item).slice(0,32))result[key.slice(0,64)]=visit(item[key],depth+1);return result;}return null;};
-    return {text:JSON.stringify(visit(value,0),null,2).slice(0,8192),exceeded};
+    const visit=(item,depth)=>{
+      if(++nodes>256||depth>6){exceeded=true;return {__truncated__:true};}
+      if(typeof item==='string'){if(item.length>512){exceeded=true;return safeSlice(item,512);}return item;}
+      if(item===null||typeof item==='number'||typeof item==='boolean')return item;
+      if(Array.isArray(item)){if(item.length>32)exceeded=true;return item.slice(0,32).map(child=>visit(child,depth+1));}
+      if(item&&typeof item==='object'){
+        const result=Object.create(null),keys=Object.keys(item);
+        if(keys.length>32)exceeded=true;
+        for(const key of keys.slice(0,32)){if(key.length>64)exceeded=true;result[safeSlice(key,64)]=visit(item[key],depth+1);}
+        return result;
+      }
+      return null;
+    };
+    const serialized=JSON.stringify(visit(value,0),null,2)||'';
+    if(serialized.length>8192)exceeded=true;
+    return {text:safeSlice(serialized,8192),exceeded};
   }
+  const detailProps=value=>{const detail=boundedDetails(value);return detail.exceeded?{details:detail.text,truncated:true}:{details:detail.text};};
   function referenceIndex(references,metadata={}){
     const index=new Map();
     for(const reference of references){
@@ -2925,7 +3018,7 @@ function gptExportCore(){
           if(/^L\d+(?:-L?\d+)?$/.test(id))return ' '+id;
           const places=references.filter(ref=>ref.type==='map').flatMap(ref=>list(ref.entities)).concat(Object.values(metadata.view_state?.widgets||{}).flatMap(widget=>list(widget?.points))),place=/business\d+$/.test(id)?places.find(point=>list(point.refs).some(ref=>ref.ref_type+ref.ref_index===suffix(id))):null;
           const source=(groupValid?groupItems.find(item=>list(item.refs).some(ref=>ref.ref_type+ref.ref_index===suffix(id))):null)||index.get(id)||(place?{title:place.name,url:place.entity?.website_url}:null);
-          if(!source){views.push({kind:'missing',title:'来源数据缺失 / Source data missing',details:boundedDetails({marker:raw}).text});return '[来源数据缺失 / Source data missing]';}
+          if(!source){views.push({kind:'missing',title:'来源数据缺失 / Source data missing',...detailProps({marker:raw})});return '[来源数据缺失 / Source data missing]';}
           return addCitation(id,source);
         }).join(' ');
       }
@@ -2951,9 +3044,9 @@ function gptExportCore(){
         const dil=references.find(ref=>ref.type==='dil')?.dil,widgets=Object.values(metadata.view_state?.widgets||{}),state=widgets.find(widget=>widget?.kind)||dil?.initialState||{},labels=[];let count=0,limited=false;
         const walk=(node,depth)=>{if(!node||typeof node!=='object')return;if(++count>256||depth>12){limited=true;return;}if(!['Basic','Box','Show','Button','Text','Stack','Row','Column'].includes(node.type))return;for(const key of ['text','label','$label']){const value=node[key];if(typeof value==='string'&&!/[${}]|\b(?:state|function)\b/.test(value))labels.push(bounded(value));}for(const child of list(node.children).slice(0,64))walk(child,depth+1);};walk(dil,0);
         for(const key of ['file_label','photo_label','video_label','media_label','camera_label'])if(typeof state[key]==='string')labels.push(bounded(state[key]));
-        const buttons=[...new Set(labels)].slice(0,32);views.push({kind:'disabled',title:'历史组件 / Historical component',buttons,details:buttons.length&&!limited?'':boundedDetails({kind,payload,limited}).text});return '\n\n'+(buttons.length?buttons.map(escape).join(' · '):'组件数据缺失 / Component data missing')+' — 历史记录中不可执行 / Unavailable in history\n\n';
+        const buttons=[...new Set(labels)].slice(0,32),disabledDetails=buttons.length&&!limited?{details:''}:detailProps({kind,payload,limited});if(limited)disabledDetails.truncated=true;views.push({kind:'disabled',title:'历史组件 / Historical component',buttons,...disabledDetails});return '\n\n'+(buttons.length?buttons.map(escape).join(' · '):'组件数据缺失 / Component data missing')+' — 历史记录中不可执行 / Unavailable in history\n\n';
       }
-      views.push({kind:'unknown',title:'未知组件 / Unknown component',details:boundedDetails({kind,payload,reference}).text});return '[未知组件 / Unknown component]';
+      views.push({kind:'unknown',title:'未知组件 / Unknown component',...detailProps({kind,payload,reference})});return '[未知组件 / Unknown component]';
     }
     while(cursor<text.length){
       const lineStart=cursor===0||text[cursor-1]==='\n';
@@ -3046,7 +3139,7 @@ function gptExportCore(){
             const id=pointerId(part.asset_pointer||part.audio_asset_pointer?.asset_pointer);
             if(id)extraAttachments.push({file_name:id+'.wav',file_type:'audio/wav',file_id:id,file_path:id+'.wav'});
           }else{
-            blocks.push({type:'text',text:'[非文本内容 / Non-text content]',gptViews:[{kind:'unknown',title:string(part?.content_type),details:boundedDetails(part).text}]});
+            blocks.push({type:'text',text:'[非文本内容 / Non-text content]',gptViews:[{kind:'unknown',title:string(part?.content_type),...detailProps(part)}]});
           }
         }
       }else if(content.content_type==='reasoning_recap'){
@@ -3075,7 +3168,7 @@ function gptExportCore(){
         const prompt=[string(content.user_profile),string(content.user_instructions),string(content.model_set_context)].filter(Boolean).join('\n\n');
         blocks.push({type:'injected_prompt_block',injection_source:content.content_type,prompt});
       }else{
-        blocks.push({type:'text',text:'[未知内容 / Unknown content]',gptViews:[{kind:'unknown',title:bounded(content.content_type),details:boundedDetails(content).text}]});
+        blocks.push({type:'text',text:'[未知内容 / Unknown content]',gptViews:[{kind:'unknown',title:bounded(content.content_type),...detailProps(content)}]});
       }
       if(list(metadata.content_references).some(reference=>reference.type==='client_defined_widget')&&!blocks.some(block=>block.gptProgram||block.gptViews?.some(view=>view.kind==='disabled')))blocks.push({type:'text',text:'[组件数据缺失 / Component data missing]',gptViews:[{kind:'unknown',title:'历史组件 / Historical component',details:'client_defined_widget: exported data unavailable'}]});
       const mappedAttachments=list(metadata.attachments).map(att=>({file_name:string(att.name),file_type:string(att.mime_type),file_id:string(att.id),library_file_id:string(att.library_file_id),file_path:string(att.id)+'.dat',file_size:att.size}));
@@ -3616,22 +3709,71 @@ function perplexityExportCore(){
     return result;
   }
 
-  function parseWorkbook({workbookXml='',sharedStringsXml='',sheets={}}={}){
+  function resolveRelTarget(target){
+    const raw=unescapeXml(string(target)).replace(/\\/g,'/').trim();
+    if(!raw)return '';
+    const base=raw.startsWith('/')?raw.replace(/^\/+/,''):'xl/'+raw;
+    const parts=[];
+    for(const seg of base.split('/')){
+      if(!seg||seg==='.')continue;
+      if(seg==='..')parts.pop();
+      else parts.push(seg);
+    }
+    return parts.join('/').toLowerCase();
+  }
+
+  function parseWorkbook({workbookXml='',relsXml='',sharedStringsXml='',sheets={}}={}){
     const shared=parseSharedStrings(sharedStringsXml);
-    const sheetNames=[];
-    for(const m of string(workbookXml).matchAll(/<sheet\b[^>]*\bname="([^"]+)"[^>]*>/gi)){
-      sheetNames.push(unescapeXml(m[1]));
+    const warnings=[];
+    const rels=new Map();
+    for(const m of string(relsXml).matchAll(/<Relationship\b([^>]*)>/gi)){
+      const attrs=m[1];
+      const id=/\bId="([^"]+)"/i.exec(attrs)?.[1];
+      const target=/\bTarget="([^"]+)"/i.exec(attrs)?.[1];
+      const type=/\bType="([^"]*)"/i.exec(attrs)?.[1]||'';
+      if(id&&target)rels.set(unescapeXml(id),{target:resolveRelTarget(target),type:unescapeXml(type)});
+    }
+    const sheetDefs=[];
+    for(const m of string(workbookXml).matchAll(/<sheet\b([^>]*)>/gi)){
+      const attrs=m[1];
+      const name=unescapeXml(/\bname="([^"]*)"/i.exec(attrs)?.[1]??'');
+      const rid=unescapeXml(/\br:id="([^"]+)"/i.exec(attrs)?.[1]??'');
+      if(name||rid)sheetDefs.push({name:name||rid,rid});
+    }
+    const sheetLookup=new Map();
+    for(const [k,xml]of Object.entries(sheets||{})){
+      const norm=string(k).replace(/\\/g,'/').replace(/^\/+/,'').toLowerCase();
+      sheetLookup.set(norm,xml);
     }
     const byName=Object.create(null);
-    const orderedKeys=Object.keys(sheets).sort((a,b)=>{
-      const na=Number(/sheet(\d+)\.xml$/i.exec(a)?.[1]??0);
-      const nb=Number(/sheet(\d+)\.xml$/i.exec(b)?.[1]??0);
-      return na-nb||a.localeCompare(b);
-    });
-    orderedKeys.forEach((key,idx)=>{
-      const name=sheetNames[idx]||key;
-      byName[name]=rowsToObjects(parseSheetRows(sheets[key],shared));
-    });
+    if(rels.size>0){
+      for(const def of sheetDefs){
+        const rel=def.rid?rels.get(def.rid):null;
+        if(!rel){warnings.push('xlsx_sheet_unmapped:'+def.name);continue;}
+        if(/chartsheet|dialogsheet/i.test(rel.type)){warnings.push('xlsx_non_worksheet_skipped:'+def.name);continue;}
+        const xml=sheetLookup.get(rel.target);
+        if(xml)byName[def.name]=rowsToObjects(parseSheetRows(xml,shared));
+        else warnings.push('xlsx_sheet_unmapped:'+def.name);
+      }
+    }else{
+      const orderedKeys=Object.keys(sheets||{}).sort((a,b)=>{
+        const na=Number(/sheet(\d+)\.xml$/i.exec(a)?.[1]??0);
+        const nb=Number(/sheet(\d+)\.xml$/i.exec(b)?.[1]??0);
+        return na-nb||a.localeCompare(b);
+      });
+      if(sheetDefs.length&&sheetDefs.length!==orderedKeys.length){
+        warnings.push('xlsx_sheet_count_mismatch:'+sheetDefs.length+':'+orderedKeys.length);
+      }
+      orderedKeys.forEach((key,idx)=>{
+        const name=sheetDefs[idx]?.name;
+        if(!name){warnings.push('xlsx_sheet_unmapped:'+key);byName[key]=rowsToObjects(parseSheetRows(sheets[key],shared));return;}
+        byName[name]=rowsToObjects(parseSheetRows(sheets[key],shared));
+      });
+      for(let i=orderedKeys.length;i<sheetDefs.length;i++)warnings.push('xlsx_sheet_unmapped:'+sheetDefs[i].name);
+    }
+    if(sheetDefs.length>0&&!byName['User Profile']&&!byName['Account Information']&&!byName['User Preferences']){
+      warnings.push('xlsx_missing_sheet:User Profile');
+    }
 
     const profile=byName['User Profile']?.[0]||null;
     const prefs=byName['User Preferences']?.[0]||null;
@@ -3670,7 +3812,7 @@ function perplexityExportCore(){
         docs:[]
       });
     }
-    return {users,accounts,projects};
+    return {users,accounts,projects,warnings};
   }
 
   return {isConversation,isExport,parseDate,convert,convertAsync,parseWorkbook};
@@ -6449,7 +6591,9 @@ function geminiCliExportCore(){
     return lines.join('\n');
   }
 
-  function extractPartsFromContent(content,rawBlocks,textParts,thinkParts,inlineCalls,warnings){
+  const MAX_IMAGE_BUDGET_BYTES=25*1024*1024; // 25 MB per-session embedded image budget
+
+  function extractPartsFromContent(content,rawBlocks,textParts,thinkParts,inlineCalls,warnings,imageState){
     if(typeof content==='string'){
       if(content)textParts.push(content);
       return;
@@ -6492,11 +6636,16 @@ function geminiCliExportCore(){
         continue;
       }
       if(part.inlineData&&typeof part.inlineData==='object'&&/^image\//i.test(string(part.inlineData.mimeType))){
-        rawBlocks.push({
-          type:'image',
-          media_type:string(part.inlineData.mimeType),
-          data:string(part.inlineData.data)
-        });
+        const data=string(part.inlineData.data),mime=string(part.inlineData.mimeType);
+        const st=imageState||(imageState={usedBytes:0,skipped:0});
+        if(st.usedBytes+data.length>MAX_IMAGE_BUDGET_BYTES){
+          st.skipped++;
+          if(st.skipped===1&&Array.isArray(warnings))warnings.push('gemini_image_budget_exceeded: 25 MB session image limit reached');
+          rawBlocks.push({type:'text',text:'[Image omitted: session 25 MB image budget exceeded]'});
+        }else{
+          st.usedBytes+=data.length;
+          rawBlocks.push({type:'image',media_type:mime,data});
+        }
       }
     }
   }
@@ -6516,6 +6665,7 @@ function geminiCliExportCore(){
     const filePath=string(opts.path||'session.jsonl').replace(/\\/g,'/');
     let meta={};
     const warnings=[];
+    const imageState={usedBytes:0,skipped:0};
     let malformedLines=0;
 
     // Ordered active timeline + branched rewound timelines
@@ -6656,7 +6806,7 @@ function geminiCliExportCore(){
         const msgId=(trim(rec.id)||('gem-'+idx))+suffix;
         const blocks=[];
         const textParts=[],thinkParts=[],inlineCalls=[];
-        extractPartsFromContent(rec.content,blocks,textParts,thinkParts,inlineCalls,warnings);
+        extractPartsFromContent(rec.content,blocks,textParts,thinkParts,inlineCalls,warnings,imageState);
         for(const th of list(rec.thoughts)){
           if(!th||typeof th!=='object')continue;
           const desc=trim(th.description),subj=trim(th.subject);
@@ -7145,13 +7295,16 @@ function kimiCliExportCore(){
     'context.undone'
   ]);
 
+  // Eagerly parse the first 500 non-empty lines, then continue scanning later lines that match
+  // Kimi signature substrings so long pure-chat sessions with trailing _checkpoint/_usage still detect.
   function isKimiContextJsonlText(text){
     const lines=String(text||'').replace(/^\uFEFF/,'').split(/\r?\n/);
     let checked=0;
     for(const raw of lines){
       const s=raw.trim();
       if(!s)continue;
-      if(++checked>40)break;
+      checked++;
+      if(checked>500&&!s.includes('_system_prompt')&&!s.includes('_checkpoint')&&!s.includes('_usage')&&!s.includes('"think"')&&!s.includes('tool_calls'))continue;
       try{
         const obj=JSON.parse(s);
         if(!obj||typeof obj!=='object'||Array.isArray(obj))continue;
@@ -7170,7 +7323,8 @@ function kimiCliExportCore(){
     for(const raw of lines){
       const s=raw.trim();
       if(!s)continue;
-      if(++checked>40)break;
+      checked++;
+      if(checked>500&&!s.includes('"type"')&&!s.includes('"jsonrpc"'))continue;
       try{
         const obj=JSON.parse(s);
         if(!obj||typeof obj!=='object'||Array.isArray(obj))continue;
@@ -7229,9 +7383,26 @@ function kimiCliExportCore(){
   }
 
   function* convertSessionSteps(input,opts={}){
-    const cfg=typeof input==='string'?{contextText:isKimiContextJsonlText(input)?input:'',wireText:isKimiWireJsonlText(input)?input:''}:(input||{});
-    const filePath=string(opts.path||cfg.path||'').replace(/\\/g,'/');
     const warnings=[];
+    let cfg;
+    if(typeof input==='string'){
+      const isCtx=isKimiContextJsonlText(input),isWire=isKimiWireJsonlText(input);
+      if(!isCtx&&!isWire){
+        warnings.push('kimi_detect_failed: no Kimi context or wire signature matched');
+        let hasPlainChatJsonl=false,scanned=0;
+        for(const raw of String(input).replace(/^\uFEFF/,'').split(/\r?\n/)){
+          const s=raw.trim();if(!s||s[0]!=='{')continue;
+          if(++scanned>200)break;
+          try{const o=JSON.parse(s);if(o&&(o.role==='user'||o.role==='assistant')){hasPlainChatJsonl=true;break;}}catch{}
+        }
+        cfg={contextText:hasPlainChatJsonl?input:'',wireText:''};
+      }else{
+        cfg={contextText:isCtx?input:'',wireText:isWire?input:''};
+      }
+    }else{
+      cfg=input||{};
+    }
+    const filePath=string(opts.path||cfg.path||'').replace(/\\/g,'/');
     const logInfo=opts.logInfo||cfg.logInfo||null;
     const configSafe=opts.configSafe||cfg.configSafe||{};
     const stateObj=cfg.stateObj||(()=>{try{return cfg.stateText?JSON.parse(cfg.stateText):null;}catch{return null;}})()||{};
@@ -8153,9 +8324,12 @@ function redactionRules(){
     return previous[b.length];
   }
   function compile(terms){
-    const normalized=terms.map(term=>normalize(term).chars),index=new Map();
-    normalized.forEach((chars,id)=>{if(chars.length<4)return;for(let p=1;p<chars.length;p++){const gram=chars[p-1]+chars[p];if(!index.has(gram))index.set(gram,[]);index.get(gram).push({id,offset:p-1});}});
-    return{normalized,index};
+    const normalized=terms.map(term=>normalize(term).chars),index=new Map(),skipped=[];
+    normalized.forEach((chars,id)=>{
+      if(chars.length<2){skipped.push({id,term:terms[id],length:chars.length,reason:'too_short'});return;}
+      for(let p=1;p<chars.length;p++){const gram=chars[p-1]+chars[p];if(!index.has(gram))index.set(gram,[]);index.get(gram).push({id,offset:p-1});}
+    });
+    return{normalized,index,skipped};
   }
   const rules=[
     {label:'个人姓名',trigger:/(?:我(?:名)?叫|我的名字是|你可以叫我|(?:姓名|真实姓名|名字|联系人(?:姓名)?|收件人(?:姓名)?|收货人(?:姓名)?|寄件人|户主(?:姓名)?|开户人|持卡人(?:姓名)?|法定代表人|投保人|被保险人)[ \t]*(?:是|为|[:：])|\bmy name is[ \t]+|\b(?:contact|recipient|cardholder|full)[ _-]?name[ \t]*[:=][ \t]*)/giu,kind:'name',owned:/我|真实姓名|收件|收货|寄件|户主|开户人|持卡人|法定代表人|投保|被保险|\bmy name|\brecipient|\bcardholder/i},
@@ -8216,7 +8390,8 @@ function redactionRules(){
                   const candidate=chars.slice(start,end),equal=candidate.join('')===term.join('');
                   const boundary=(!/[a-z0-9]/.test(term[0])||!/[a-z0-9]/i.test(line[a-1]||''))&&(!/[a-z0-9]/.test(term[term.length-1])||!/[a-z0-9]/i.test(line[b]||''));
                   const similarity=equal?1:limit&&boundary?dice(term,candidate):0,edits=equal?0:similarity>=0.85?distance(term,candidate,limit):limit+1;
-                  if(equal||limit&&similarity>=0.85&&edits<=limit)output({start:lineMatch.index+a,end:lineMatch.index+b,label:'自定义敏感词',evidence:'definite',method:equal?'normalized':'similar',edits,similarity,reason:equal?'自定义词归一化等值匹配':'自定义词二元组与编辑距离匹配'});
+                  const shortOk=term.length>=4||boundary;
+                  if((equal&&shortOk)||limit&&similarity>=0.85&&edits<=limit)output({start:lineMatch.index+a,end:lineMatch.index+b,label:'自定义敏感词',evidence:'definite',method:equal?'normalized':'similar',edits,similarity,reason:equal?'自定义词归一化等值匹配':'自定义词二元组与编辑距离匹配'});
                 }
               }
             }
@@ -8258,6 +8433,17 @@ function parseDesignExports(texts){const out=[];for(const text of texts||[]){try
 
 
 const list=value=>Array.isArray(value)?value:[];
+const exportFmt=typeof exportFormatCore==='function'?exportFormatCore():null;
+const safeMdUrl=exportFmt?.safeMarkdownUrl||(value=>{const raw=String(value||'').trim();if(!raw||/[\u0000-\u0020\u007f]/.test(raw))return '';try{const url=new URL(raw);return /^https?:$/i.test(url.protocol)&&!url.username&&!url.password?url.href:'';}catch{return '';}});
+const escapeMd=exportFmt?.escapeMarkdownText||(value=>String(value??'').replace(/[\\`*{}\[\]<>_!|]/g,'\\$&').replace(/[\r\n]+/g,' '));
+const escapeMdHeading=exportFmt?.escapeMarkdownHeading||(value=>String(value??'').replace(/[\r\n]+/g,' ').trim().replace(/[\\`#[\]<>()]/g,'\\$&'));
+const mdLink=exportFmt?.formatMarkdownLink||((label,url)=>{const href=safeMdUrl(url);return href?'['+escapeMd(label||href)+'](<'+href.replace(/[<>]/g,encodeURIComponent)+'>)':escapeMd(label||'');});
+const formatFence=exportFmt?.formatMarkdownFence||((content,lang='')=>{const body=String(content??'');let maxRun=3;for(const match of body.matchAll(/`+/g))if(match[0].length>maxRun)maxRun=match[0].length;const fence='`'.repeat(maxRun+1),safeLang=String(lang||'').replace(/[^a-zA-Z0-9_+-]/g,'');return fence+safeLang+'\n'+body+(body&&!body.endsWith('\n')?'\n':body?'':'\n')+fence;});
+function safeParseRecord(raw){
+  if(raw&&typeof raw==='object')return raw;
+  if(typeof raw!=='string')return null;
+  try{const parsed=JSON.parse(raw.replace(/^\uFEFF/,''));return parsed&&typeof parsed==='object'?parsed:null;}catch{return null;}
+}
 const t=(key,vars)=>{let value=currentLang==='en'?(labels[key]||key):key;if(vars)for(const [k,v]of Object.entries(vars))value=value.replaceAll('{'+k+'}',String(v));return value;};
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const escAttr=s=>esc(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -8407,6 +8593,66 @@ function* redactText(text,state,path,style,strict=false){
     if(hasEq&&text.indexOf('_authToken')!==-1)scan(/(\/\/[^\s"'<>]+\/:_authToken=)([^\s"'<>]+)/g,m=>add(m.index+m[1].length,m.index+m[0].length,'认证凭据','npm 配置令牌'));
     if(text.indexOf('"auth"')!==-1)scan(/("auth"\s*:\s*")([A-Za-z0-9+/=]{16,})(")/g,m=>add(m.index+m[1].length,m.index+m[1].length+m[2].length,'认证凭据','容器仓库认证凭据'));
   }
+  const isPlaceholderVal=v=>!!(dictCore&&dictCore.PLACEHOLDER_VALUES.has(String(v||'').trim().toLowerCase()));
+  if(/(?:^|[;&|(\s`"'])-/m.test(text)){
+    const cliPassCmdRe=/(?:^|[;&|(\n`"'])[ \t]*(?:sudo[ \t]+)?(?:mysqldump|mysql|mariadb-dump|mariadb|sshpass|(?:docker|podman|nerdctl)[ \t]+login|mongo(?:sh|dump|restore|export|import)?|7z|unzip|zip|mosquitto_(?:pub|sub))\b[^\r\n;&|`]+/gi;
+    scan(cliPassCmdRe,cmdMatch=>{
+      const seg=cmdMatch[0],segBase=cmdMatch.index;
+      const pRe=/(?<=[ \t])-p(?:([ \t]*)(?:"([^"\r\n]+)"|'([^'\r\n]+)')|([ \t]+)([^\s"'<>-]+[^\s"'<>]*)|([^\s"'<>=-][^\s"'<>]*))/g;
+      for(const pm of seg.matchAll(pRe)){
+        const val=pm[2]??pm[3]??pm[5]??pm[6];
+        if(!val||isPlaceholderVal(val))continue;
+        const spaced=!!(pm[4]||(pm[1]&&pm[1].length));
+        if(pm[5]&&/^\d{1,5}(?::\d{1,5})?$/.test(pm[5]))continue;
+        if(spaced&&pm[5]&&/^(?:all|true|false|yes|no)$/i.test(pm[5]))continue;
+        const valOff=pm[0].lastIndexOf(val);
+        if(valOff>0){const s=segBase+pm.index+valOff;add(s,s+val.length,'凭据或令牌','命令行密码参数');}
+      }
+    });
+    const redisCmdRe=/(?:^|[;&|(\n`"'])[ \t]*(?:sudo[ \t]+)?(?:redis-cli|valkey-cli)\b[^\r\n;&|`]+/gi;
+    scan(redisCmdRe,cmdMatch=>{
+      const seg=cmdMatch[0],segBase=cmdMatch.index;
+      const aRe=/(?<=[ \t])(?:-a(?:[ \t]*)|--pass(?:[ \t]+|=))(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"'<>=-][^\s"'<>]*))/g;
+      for(const am of seg.matchAll(aRe)){
+        const val=am[1]??am[2]??am[3];
+        if(!val||isPlaceholderVal(val))continue;
+        const valOff=am[0].lastIndexOf(val);
+        if(valOff>0){const s=segBase+am.index+valOff;add(s,s+val.length,'凭据或令牌','命令行密码参数');}
+      }
+      const inlineAuthRe=/(?<=[ \t])AUTH[ \t]+(?:"([^"\r\n]{4,128})"|'([^'\r\n]{4,128})'|([^\s"'<>-]{4,128}))(?:[ \t]+(?:"([^"\r\n]{4,128})"|'([^'\r\n]{4,128})'|([^\s"'<>-]{4,128})))?/g;
+      for(const am of seg.matchAll(inlineAuthRe)){
+        const second=am[4]??am[5]??am[6],first=am[1]??am[2]??am[3],target=second??first;
+        const unquoted=second?am[6]:am[3];
+        if(!target||isPlaceholderVal(target))continue;
+        if(unquoted&&(unquoted.length<6||/^(?:REQUIRED|FAILED|SUCCESS|ERROR|PLAIN|LOGIN|CRAM-MD5|XOAUTH2|BEARER|BASIC|NONE|OK|TOKEN)$/.test(unquoted)))continue;
+        const valOff=am[0].lastIndexOf(target);
+        if(valOff>0){const s=segBase+am.index+valOff;add(s,s+target.length,'认证凭据','命令认证口令');}
+      }
+    });
+    scan(/(?<=[ \t])(?:-[uU]|--(?:proxy-)?user)(?:[ \t]+|=)(?:"([^"\r\n:]+:[^"\r\n]+)"|'([^'\r\n:]+:[^'\r\n]+)'|([^\s:"'<>=-][^\s:"'<>]*:[^\s"'<>]+))/g,m=>{
+      const val=m[1]??m[2]??m[3];if(!val)return;
+      const idx=val.indexOf(':'),userPart=val.slice(0,idx),passPart=val.slice(idx+1);
+      if(!userPart||!passPart||passPart.startsWith('//')||isPlaceholderVal(passPart))return;
+      const valOff=m[0].lastIndexOf(val);
+      if(valOff>0){const s=m.index+valOff;add(s,s+val.length,'认证凭据','命令行基本认证凭据');}
+    });
+    scan(/(?<=[ \t])--(?:password|passwd|passphrase|pass|secret|token|api-key)[ \t]+(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"'<>=-][^\s"'<>]*))/gi,m=>{
+      const val=m[1]??m[2]??m[3];if(!val||isPlaceholderVal(val))return;
+      const valOff=m[0].lastIndexOf(val);
+      if(valOff>0){const s=m.index+valOff;add(s,s+val.length,'凭据或令牌','命令行密码参数');}
+    });
+  }
+  if(text.includes('AUTH')){
+    const authLineRe=/(?:^|[\n`|"'])[ \t]*(?:[>$#][ \t]*|[\d.:]+>[ \t]*)?AUTH[ \t]+(?:"([^"\r\n]{4,128})"|'([^'\r\n]{4,128})'|([^\s"'<>`|;]{4,128}))(?:[ \t]+(?:"([^"\r\n]{4,128})"|'([^'\r\n]{4,128})'|([^\s"'<>`|;]{4,128})))?[ \t]*(?=$|[\r\n`|"';#])/gm;
+    scan(authLineRe,m=>{
+      const second=m[4]??m[5]??m[6],first=m[1]??m[2]??m[3],target=second??first;
+      const unquoted=second?m[6]:m[3];
+      if(!target||isPlaceholderVal(target))return;
+      if(unquoted&&(unquoted.length<6||/^(?:REQUIRED|FAILED|SUCCESS|ERROR|PLAIN|LOGIN|CRAM-MD5|XOAUTH2|BEARER|BASIC|NONE|OK|TOKEN|HEADER|USER|METHOD|TYPE|MODE|CONFIG|SERVICE|CLIENT|SERVER)$/.test(unquoted)))return;
+      const valOff=m[0].lastIndexOf(target);
+      if(valOff>0){const s=m.index+valOff;add(s,s+target.length,'认证凭据','命令认证口令');}
+    });
+  }
   const connections=spans.filter(s=>s.label==='连接凭据').sort((a,b)=>a.start-b.start);let connectionIndex=0;
   const hasAt=text.indexOf('@')!==-1;
   for(const [label,re,validate]of [...SENSITIVE_PATTERNS,...(strict?STRICT_SENSITIVE_PATTERNS:[])]){
@@ -8445,7 +8691,25 @@ function* redactionSteps(conv,state,style,strict){
         value._redactedMedia=true;
         for(const binaryKey of ['data','data_url','source'])if(value[binaryKey]!=null){const raw=typeof value[binaryKey]==='string'?value[binaryKey]:JSON.stringify(value[binaryKey]);addRedactionFinding(state,'内嵌二进制',raw,path,'二进制内容不做 OCR，安全导出移除原始数据');value[binaryKey]=redactionToken('内嵌二进制',raw,style,state);}
       }
-      if(value.type==='image'&&value.source){addRedactionFinding(state,'内嵌二进制',JSON.stringify(value.source),path,'二进制内容不做 OCR，安全导出移除原始数据');value.source={type:'redacted'};}
+      if(value.type==='image'){
+        value._redactedMedia=true;
+        for(const binaryKey of ['data','data_url']){
+          if(value[binaryKey]!=null&&value[binaryKey]!==''){
+            const raw=typeof value[binaryKey]==='string'?value[binaryKey]:JSON.stringify(value[binaryKey]);
+            addRedactionFinding(state,'内嵌二进制',raw,path,'二进制内容不做 OCR，安全导出移除原始数据');
+            value[binaryKey]=redactionToken('内嵌二进制',raw,style,state);
+          }
+        }
+        if(typeof value.url==='string'&&/^(?:data:|blob:)/i.test(value.url.trim())){
+          addRedactionFinding(state,'内嵌二进制',value.url,path,'二进制内容不做 OCR，安全导出移除原始数据');
+          value.url=redactionToken('内嵌二进制',value.url,style,state);
+        }
+        if(value.source!=null){
+          const raw=typeof value.source==='string'?value.source:JSON.stringify(value.source);
+          addRedactionFinding(state,'内嵌二进制',raw,path,'二进制内容不做 OCR，安全导出移除原始数据');
+          value.source={type:'redacted'};
+        }
+      }
       const entries=Object.keys(value);for(let i=entries.length-1;i>=0;i--){
         let k=entries[i];const safeKey=REDACTION_PATH_KEYS.has(k)?'.'+k:'[field]',p=Array.isArray(value)?path+'['+k+']':path+safeKey;
         if(!Array.isArray(value)&&!REDACTION_PATH_KEYS.has(k)&&!SECRET_KEY.test(k)){const replacement=yield* redactText(k,state,p,style,strict);if(replacement!==k){let renamed=replacement,n=1;while(Object.hasOwn(value,renamed))renamed=replacement+'_'+n++;Object.defineProperty(value,renamed,{value:value[k],writable:true,enumerable:true,configurable:true});delete value[k];k=renamed;}}
@@ -8478,7 +8742,7 @@ function redactConversation(conv,style='standard',strict=false,options={}){const
     return {counts,issues};
   }
   async function behavior(records,checkpoint){
-    const out={conversations:0,messages:0,tools:0,toolResults:0,paired:0,unpairedUse:0,unpairedResult:0,errors:0,approvals:0,mcp:0,structured:0,hiddenResults:0,thinking:0,thinkingHidden:0,thinkingTruncated:0,thinkingCutoff:0,thinkingSummary:0,thinkingSigned:0,thinkingDurationMs:0,quality:{refusal:0,fallback:0,latency:0,empty:0,truncated:0},examples:[]};
+    const out={conversations:0,messages:0,malformedLines:0,tools:0,toolResults:0,paired:0,unpairedUse:0,unpairedResult:0,errors:0,approvals:0,mcp:0,structured:0,hiddenResults:0,thinking:0,thinkingHidden:0,thinkingTruncated:0,thinkingCutoff:0,thinkingSummary:0,thinkingSigned:0,thinkingDurationMs:0,quality:{refusal:0,fallback:0,latency:0,empty:0,truncated:0},examples:[]};
     const cc={sessions:0,subagentSessions:0,agentTypes:{},models:{},telemetry:{recordTypes:{},attachmentTypes:{},apiRequests:0,querySources:{},efforts:{},thinkingConfigs:{},betas:{},cacheControlBreakpoints:0},refusals:{stopRefusal:0,syntheticErrors:0,safeguardNotices:0,noFallback:0,apiErrors:0,userInterrupts:0,categories:{}},fallbacks:{modelSwaps:{},modelSwapCount:0,fallbackCreditRequests:0,noFallbackCount:0},interceptors:{serverClassifierRequests:0,serverClassifierRefusals:0,autoModeDenials:0,autoModeRules:{},hookBlocks:0,stopHooksPrevented:0,hookErrors:0,manualDenials:0,autoModeProfiles:{},modes:{},permissionModes:{}},efficiency:{totalCostUSD:0,costSessions:0,inputTokens:0,outputTokens:0,cacheReadTokens:0,cacheCreateTokens:0,linesAdded:0,linesRemoved:0,apiDurationMs:0,apiNoRetryMs:0,retryOverheadMs:0,toolDurationMs:0,totalDurationMs:0},compaction:{boundaries:0,microBoundaries:0,preTokensSum:0,preTokensMax:0,preTokensCount:0,queuedPrompts:0},events:[]};
     const ag={sessions:0,brainOnlySessions:0,models:{},transcriptSources:{},totalSteps:0,truncatedSteps:0,runningSteps:0,errorSteps:0,maxPlannerStreak:0,runawaySessions:0,notifyGates:0,taskBoundaryCount:0,subagentSpawns:0,pbSkipped:0,artifactsCount:0,bookmarksCount:0,phases:{PLANNING:0,EXECUTION:0,VERIFICATION:0,OTHER:0},tokens:{input:0,output:0,cached:0,total:0},toolCounts:{},toolErrorCounts:{},events:[]};
     const gem={sessions:0,subagentSessions:0,models:{},rewindCount:0,patchCount:0,setCount:0,filesModifiedCount:0,toolStatusCounts:{success:0,error:0,cancelled:0,awaiting_approval:0,other:0},toolNameCounts:{},tokens:{input:0,output:0,cached:0,thoughts:0,tool:0,total:0},events:[]};
@@ -8487,7 +8751,7 @@ function redactConversation(conv,style='standard',strict=false,options={}){const
     const mergeMap=(target,src)=>{if(!src||typeof src!=='object')return;for(const [k,v]of Object.entries(src))if(typeof v==='number'&&Number.isFinite(v))target[k]=(target[k]||0)+v;};
     const stable=value=>{if(Array.isArray(value))return value.map(stable);if(value&&typeof value==='object'){const result={};for(const key of Object.keys(value).sort())result[key]=stable(value[key]);return result;}return value;},different=(a,b)=>JSON.stringify(stable(a))!==JSON.stringify(stable(b));
     const uses=new Map(),results=new Map(),refusal=/(?:我(?:不能|无法|不可以|不会)(?:帮助|协助|提供|执行|生成|完成)|抱歉[^。！？\n]{0,40}(?:不能|无法)|\b(?:can't|cannot|won't|unable to)\s+(?:help|assist|provide|comply|create|generate|do that)\b)/iu,fallback=/(?:当前模型|这个模型|能力受限|降级模式|只能提供[^。！？\n]{0,18}(?:概括|一般性信息|高层次建议))|\b(?:as an ai|language model|model limitation|not available in this mode)\b/iu;
-    for await(const record of records){out.conversations++;const conversation=JSON.parse(record.raw),messages=list(conversation.chat_messages);out.messages+=messages.length;
+    for await(const record of records){const conversation=safeParseRecord(record?.raw);if(!conversation){out.malformedLines++;continue;}out.conversations++;const messages=list(conversation.chat_messages);out.messages+=messages.length;
       if(conversation.sourcePlatform==='codex'){
         codex.sessions++;const meta=conversation.codexMeta||{},tel=conversation.codexTelemetry||{};
         if(meta.parentThreadId||meta.agentPath||meta.agentNickname)codex.subagentSessions++;
@@ -8600,12 +8864,34 @@ function redactConversation(conv,style='standard',strict=false,options={}){const
     for(const id of uses.keys())if(results.has(id))out.paired++;else out.unpairedUse++;for(const id of results.keys())if(!uses.has(id))out.unpairedResult++;return out;
   }
 
+function formatToolUseMd(b){
+  let out='> ⚙ '+t('工具调用')+': `'+escapeMd(b.name||'unknown')+'`'+(b.message?' — '+escapeMd(b.message):'')+'\n\n';
+  if(b.input&&typeof b.input==='object'&&Object.keys(b.input).length){
+    let inputJson='';
+    try{inputJson=JSON.stringify(b.input,null,2);}catch{inputJson=String(b.input);}
+    if(inputJson.length>32768)inputJson=inputJson.slice(0,32768)+'\n... [truncated]';
+    out+='<details>\n<summary>'+t('工具输入')+'</summary>\n\n'+formatFence(inputJson,'json')+'\n\n</details>\n\n';
+  }
+  return out;
+}
+function formatToolResultMd(b){
+  const icon=b.is_error?'❌':'✅';
+  const name=b.name?': `'+escapeMd(b.name)+'`':'';
+  let out='> '+icon+' '+t('工具结果')+name+(b.is_error?' ('+t('错误')+')':'')+'\n\n';
+  const raw=typeof b.content==='string'?b.content:Array.isArray(b.content)?b.content.map(x=>typeof x==='string'?x:(x&&typeof x==='object'&&typeof x.text==='string'?x.text:JSON.stringify(x))).join('\n'):typeof b.text==='string'?b.text:(b.content&&typeof b.content==='object'?JSON.stringify(b.content,null,2):'');
+  if(raw){
+    const body=raw.length>32768?raw.slice(0,32768)+'\n... [truncated]':raw;
+    out+='<details>\n<summary>'+t('工具输出')+'</summary>\n\n'+formatFence(body,'text')+'\n\n</details>\n\n';
+  }
+  return out;
+}
+
 async function markdown(conv,mode,choices,checkpoint){  // Build linear thread (same logic as renderMessages)
   const msgs=conv.chat_messages||[];
   const linear=tree(conv,mode,choices).messages.flatMap(message=>message._warning?[message._warning,message]:[message]); // 与当前浏览模式保持一致
   const msgCount=linear.filter(m=>m&&!m._divider).length;
 
-  let md='# '+((conv.name||t('对话')).replace(/[<>]/g,''))+'\n\n';
+  let md='# '+escapeMdHeading(conv.name||t('对话'))+'\n\n';
   md+='> '+t('创建时间')+': '+fmtDate(conv.created_at)+' · '+t('更新时间')+': '+fmtDate(conv.updated_at)+' · '+t('消息数')+': '+msgCount+'\n\n';
   if(conv.summary)md+='## '+t('摘要')+'\n\n'+conv.summary+'\n\n---\n\n';
   md+='## '+t('对话内容')+'\n\n';
@@ -8618,17 +8904,21 @@ async function markdown(conv,mode,choices,checkpoint){  // Build linear thread (
     md+=role+' · '+fmtTime(msg.created_at)+'\n\n';
     // Attachments
     for(const att of[...(msg.attachments||[]),...(msg.files||[])]){
-      md+='> 📎 '+t('附件')+': '+(att.file_name||att.name||t('文件'))+'\n\n';
+      md+='> 📎 '+t('附件')+': '+escapeMd(att.file_name||att.name||t('文件'))+'\n\n';
     }
     // Content blocks
     const content=msg.content||[];
     let hasContent=false;
     for(const b of content){
       if(!b||typeof b!=='object')continue;
-      if(b.type==='text'){md+=(b.text||'')+'\n\n';hasContent=true;}
+      if(b.type==='text'){
+        md+=(b.text||'')+'\n\n';
+        if(Array.isArray(b.gptViews)&&b.gptViews.some(v=>v?.truncated))md+='> ⚠️ '+t('组件详情已截断')+'\n\n';
+        hasContent=true;
+      }
       else if(b.type==='thinking'){md+='<details>\n<summary>💭 '+t('思考过程')+'</summary>\n\n'+(b.thinking||'')+'\n\n</details>\n\n';hasContent=true;}
-      else if(b.type==='tool_use'){md+='> ⚙ '+t('工具调用')+': `'+(b.name||'unknown')+'`'+(b.message?' — '+b.message:'')+'\n\n';hasContent=true;}
-      else if(b.type==='tool_result'){md+='> ✅ '+t('工具结果')+': `'+(b.name||'')+'`\n\n';hasContent=true;}
+      else if(b.type==='tool_use'||b.type==='server_tool_use'){md+=formatToolUseMd(b);hasContent=true;}
+      else if(b.type==='tool_result'){md+=formatToolResultMd(b);hasContent=true;}
       else if(b.type==='injected_prompt_block'){md+='<details>\n<summary>'+t('注入上下文')+' · '+esc(b.injection_source||'')+'</summary>\n\n'+(b.prompt||'')+'\n\n</details>\n\n';hasContent=true;}
     }
     if(!hasContent&&msg.text)md+=msg.text+'\n\n';
@@ -8638,21 +8928,20 @@ async function markdown(conv,mode,choices,checkpoint){  // Build linear thread (
   if(agMeta&&Array.isArray(agMeta.brainArtifacts)&&agMeta.brainArtifacts.length){
     md+='## Brain Artifacts\n\n';
     for(const art of agMeta.brainArtifacts){
-      md+='### '+art.name+'\n\n'+(art.content||'')+'\n\n';
+      md+='### '+escapeMdHeading(art.name||'artifact')+'\n\n'+formatFence(art.content||'','markdown')+'\n\n';
     }
   }
   if(agMeta&&Array.isArray(agMeta.urlBookmarks)&&agMeta.urlBookmarks.length){
     md+='## URL Bookmarks\n\n';
     for(const u of agMeta.urlBookmarks){
-      md+='- ['+(u.title||u.url)+']('+u.url+')'+(u.description?' — '+u.description:'')+'\n';
+      md+='- '+mdLink(u.title||u.url,u.url)+(u.description?' — '+escapeMd(u.description):'')+'\n';
     }
     md+='\n';
   }
   const kimiMeta=conv.kimiCliMeta;
   if(kimiMeta?.planArtifact?.content){
-    md+='## Kimi Plan ('+(kimiMeta.planArtifact.name||'plan.md')+')\n\n'+kimiMeta.planArtifact.content+'\n\n';
+    md+='## Kimi Plan ('+escapeMdHeading(kimiMeta.planArtifact.name||'plan.md')+')\n\n'+formatFence(kimiMeta.planArtifact.content,'markdown')+'\n\n';
   }
-
 
 return md;}
 function safeLinkUrl(value){
@@ -8960,10 +9249,11 @@ function parseMarkdownSafe(text){
   return copy;
 }
 
-return {get language(){return currentLang;},redactionOptions,redactionRuleVersion:REDACTION_RULE_VERSION,dictionaryPacks:()=>dictCore?dictCore.listPacks():[],parseImportedDictionary:input=>dictCore?dictCore.parseImportedDictionary(input):[],renderMarkdown:text=>parseMarkdownSafe(text),code:id=>codes.get(id)||'',clearCodes:()=>codes.clear(),parseDesignExports,configure(context={}){currentLang=context.lang||'zh';labels=context.labels||{};if(typeof marked!=='undefined')configureMarked();},tree,redactConversation,redactAsync,quality,behavior,markdown,prepare,searchFields,matches,esc,escAttr,t,fmtTime,messageText};
+return {get language(){return currentLang;},redactionOptions,redactionRuleVersion:REDACTION_RULE_VERSION,dictionaryPacks:()=>dictCore?dictCore.listPacks():[],parseImportedDictionary:input=>dictCore?dictCore.parseImportedDictionary(input):[],renderMarkdown:text=>parseMarkdownSafe(text),code:id=>codes.get(id)||'',clearCodes:()=>codes.clear(),parseDesignExports,configure(context={}){currentLang=context.lang||'zh';labels=context.labels||{};if(typeof marked!=='undefined')configureMarked();},tree,redactConversation,redactAsync,quality,behavior,markdown,prepare,searchFields,matches,safeParseRecord,formatToolUseMd,formatToolResultMd,escapeMdHeading,formatFence,mdLink,escapeMd,esc,escAttr,t,fmtTime,messageText};
 }
 
-function featureWorkerRuntime(core,handler){
+function featureWorkerRuntime(core,handler,options={}){
+  const STREAM_TIMEOUT_MS=Number(options.streamTimeoutMs)>0?Number(options.streamTimeoutMs):30000;
   let generation=0,port=null,active=null,stream=null;
   const emit=(type,token,payload={},transfer=[])=>self.postMessage({type,generation:token.generation,requestId:token.requestId,...payload},transfer);
   const stop=()=>{if(active){active.canceled=true;stream?.reject?.(Object.assign(new Error('Canceled'),{canceled:true}));stream=null;}};
@@ -8978,12 +9268,12 @@ function featureWorkerRuntime(core,handler){
     stream={requestId:token.requestId,pending:null};
     port.postMessage({type:'streamStart',requestId:token.requestId,generation,uuids});
     try{
-      while(true){await checkpoint(token);const batch=stream?.pending||await new Promise((resolve,reject)=>{if(!stream){reject(Object.assign(new Error('Canceled'),{canceled:true}));return;}stream.resolve=resolve;stream.reject=reject;});if(!stream)await checkpoint(token);stream.pending=null;stream.resolve=null;
+      while(true){await checkpoint(token);const batch=stream?.pending||await new Promise((resolve,reject)=>{if(!stream){reject(Object.assign(new Error('Canceled'),{canceled:true}));return;}const timer=setTimeout(()=>{if(stream&&stream.reject===onReject){stream.resolve=null;stream.reject=null;reject(Object.assign(new Error('Data stream timed out'),{timedOut:true}));}},STREAM_TIMEOUT_MS);const onResolve=v=>{clearTimeout(timer);resolve(v);};const onReject=e=>{clearTimeout(timer);reject(e);};stream.resolve=onResolve;stream.reject=onReject;});if(!stream)await checkpoint(token);stream.pending=null;stream.resolve=null;stream.reject=null;
         token.totalRecords=batch.total;
         for(const record of batch.items||[]){await checkpoint(token);yield record;token.loadedRecords=(token.loadedRecords||0)+1;}
         await checkpoint(token);port.postMessage({type:'batchAck',generation,requestId:token.requestId,batchId:batch.batchId});if(batch.done)return;
       }
-    }finally{port?.postMessage({type:'streamCancel',generation,requestId:token.requestId});if(stream?.requestId===token.requestId)stream=null;}
+    }finally{try{port?.postMessage({type:'streamCancel',generation,requestId:token.requestId});}catch{}if(stream?.requestId===token.requestId)stream=null;}
   }
   self.onmessage=event=>{
     const message=event.data||{};
@@ -9010,7 +9300,7 @@ function taskWorkerMain(){
   const core=workerDomainCore(),cache=new Map();let pdf=null;
   const materialize=async(payload,token)=>{
     let conversation=payload.conversation?structuredClone(payload.conversation):null;
-    if(!conversation)for await(const record of token.records([payload.uuid])){conversation=JSON.parse(record.raw);break;}
+    if(!conversation)for await(const record of token.records([payload.uuid])){conversation=core.safeParseRecord(record.raw);break;}
     if(!conversation)throw new Error('Conversation not found');
     const dil=typeof gptDilCore==='function'?gptDilCore():null;
     if(dil)for(const [sourceIndex,message]of (conversation.chat_messages||[]).entries())for(const [blockIndex,block]of (message.content||[]).entries())if(block.gptProgram){const program=block.gptProgram,state=payload.gptStates?.[sourceIndex+':'+blockIndex]||program.initial,result=dil.materialize(program,state);const strip=nodes=>nodes.map(node=>{const {events,locals,...visible}=node;return {...visible,...(node.children?{children:strip(node.children)}:{})};});block.text=dil.summary(result.nodes,program.context);block.gptProgram={version:1,snapshot:true,nodes:strip(result.nodes),declarations:[],initial:{},context:program.context,diagnostics:result.diagnostics};await token.checkpoint();}
@@ -9034,14 +9324,15 @@ function taskWorkerMain(){
     if(type==='projectExport'){
       const p=payload.project,stats=payload.stats,parts=['# '+(p.name||core.t('项目（单数）'))+'\n\n'+(p.description||'')+'\n\n## '+core.t('项目统计')+'\n\n'];
       for(const [label,value]of [['关联对话',stats.conversations],['条消息',stats.messages],['字',stats.chars],['时间范围',stats.range]])parts.push('- '+core.t(label)+': '+value+'\n');
-      if(payload.prompt)parts.push('\n## '+core.t('项目自定义指令')+'\n\n```text\n'+payload.prompt.replace(/```/g,'``\\`')+'\n```\n\n');
-      parts.push('\n## '+core.t('项目文档')+'\n\n');for(const d of p.docs||[])parts.push('### '+(d.filename||core.t('未命名'))+'\n\n'+(d.content||'')+'\n\n');
-      parts.push('## '+core.t('关联对话')+'\n\n');let done=0;
+      if(payload.prompt)parts.push('\n## '+core.t('项目自定义指令')+'\n\n'+core.formatFence(payload.prompt,'text')+'\n\n');
+      parts.push('\n## '+core.t('项目文档')+'\n\n');for(const d of p.docs||[])parts.push('### '+core.escapeMdHeading(d.filename||core.t('未命名'))+'\n\n'+(d.content||'')+'\n\n');
+      parts.push('## '+core.t('关联对话')+'\n\n');let done=0,malformedLines=0;
       for await(const record of token.records(payload.uuids)){
-        const c=JSON.parse(record.raw);parts.push('### '+(c.name||core.t('无标题'))+'\n\n> UUID: '+(c.uuid||'')+'\n\n');
-        let n=0;for(const m of core.tree(c).messages){if(n++%128===0)await token.checkpoint();const roleLabel=m.sender==='human'?core.t('你'):m.sender==='assistant'?(c.sourcePlatform==='gpt'?'ChatGPT':c.sourcePlatform==='grok'?'Grok':c.sourcePlatform==='perplexity'?'Perplexity':c.sourcePlatform==='codex'?'Codex':c.sourcePlatform==='claude_code'?'Claude Code':'Claude'):m.sender;parts.push('**'+roleLabel+'** · '+core.fmtTime(m.created_at)+'\n\n');for(const b of m.content||[]){if(b?.type==='text')parts.push((b.text||'')+'\n\n');else if(b?.type==='thinking')parts.push('<details><summary>'+core.t('思考过程')+'</summary>\n\n'+(b.thinking||'')+'\n\n</details>\n\n');else if(b?.type==='tool_use')parts.push('> '+core.t('工具调用')+': `'+(b.name||'')+'`\n\n');}parts.push('---\n\n');}
+        const c=core.safeParseRecord(record.raw);if(!c){malformedLines++;await token.checkpoint({loaded:++done,total:payload.uuids.length});continue;}parts.push('### '+core.escapeMdHeading(c.name||core.t('无标题'))+'\n\n> UUID: '+(c.uuid||'')+'\n\n');
+        let n=0;for(const m of core.tree(c).messages){if(n++%128===0)await token.checkpoint();const roleLabel=m.sender==='human'?core.t('你'):m.sender==='assistant'?(c.sourcePlatform==='gpt'?'ChatGPT':c.sourcePlatform==='grok'?'Grok':c.sourcePlatform==='perplexity'?'Perplexity':c.sourcePlatform==='codex'?'Codex':c.sourcePlatform==='claude_code'?'Claude Code':c.sourcePlatform==='antigravity'?'Antigravity':c.sourcePlatform==='gemini_cli'?'Gemini CLI':c.sourcePlatform==='kimi_cli'?'Kimi CLI':'Claude'):m.sender;parts.push('**'+roleLabel+'** · '+core.fmtTime(m.created_at)+'\n\n');for(const b of m.content||[]){if(b?.type==='text')parts.push((b.text||'')+'\n\n');else if(b?.type==='thinking')parts.push('<details>\n<summary>💭 '+core.t('思考过程')+'</summary>\n\n'+(b.thinking||'')+'\n\n</details>\n\n');else if(b?.type==='tool_use'||b?.type==='server_tool_use')parts.push(core.formatToolUseMd(b));else if(b?.type==='tool_result')parts.push(core.formatToolResultMd(b));}parts.push('---\n\n');}
         await token.checkpoint({loaded:++done,total:payload.uuids.length});
       }
+      if(malformedLines>0)parts.push('> ⚠️ '+core.t('跳过损坏的对话记录')+': '+malformedLines+'\n\n');
       return {blob:new Blob(parts,{type:'text/markdown;charset=utf-8'})};
     }
     if(type==='pdfPage'&&pdf?.id===payload.pdfId){const start=payload.start||0,messages=pdf.messages.slice(start,start+50).map(message=>core.prepare(message,{},true)),total=pdf.messages.length;if(start+messages.length>=total)pdf=null;return {messages,total};}
@@ -9067,7 +9358,7 @@ function readerWorkerMain(){
   featureWorkerRuntime(core,async(type,payload,token)=>{
     if(type==='open'){
       let next=payload.conversation||null;
-      if(!next)for await(const record of token.records([payload.uuid])){next=JSON.parse(record.raw);if(record.meta._sourcePackage)next._sourcePackage=record.meta._sourcePackage;break;}
+      if(!next)for await(const record of token.records([payload.uuid])){next=core.safeParseRecord(record.raw);if(next&&record.meta._sourcePackage)next._sourcePackage=record.meta._sourcePackage;break;}
       if(!next)throw new Error('Conversation not found');
       // Result blocks may omit names; resolve only explicit tool IDs, never infer from JSON shape.
       const quizTools=new Map();
@@ -9392,12 +9683,13 @@ function importWorkerMain(){
               const wbBuf=files[name].file?await files[name].file.arrayBuffer():await files[name].async('arraybuffer');
               const wbZip=await JSZip.loadAsync(wbBuf);
               const workbookXml=wbZip.files['xl/workbook.xml']?await wbZip.files['xl/workbook.xml'].async('text'):'';
+              const relsXml=wbZip.files['xl/_rels/workbook.xml.rels']?await wbZip.files['xl/_rels/workbook.xml.rels'].async('text'):'';
               const sharedStringsXml=wbZip.files['xl/sharedStrings.xml']?await wbZip.files['xl/sharedStrings.xml'].async('text'):'';
               const sheets=Object.create(null);
               for(const sname of Object.keys(wbZip.files)){
-                if(/^xl\/worksheets\/sheet\d+\.xml$/i.test(sname))sheets[sname]=await wbZip.files[sname].async('text');
+                if(/^xl\/worksheets\/[^/]+\.xml$/i.test(sname))sheets[sname]=await wbZip.files[sname].async('text');
               }
-              const parsedWb=pplx.parseWorkbook({workbookXml,sharedStringsXml,sheets});
+              const parsedWb=pplx.parseWorkbook({workbookXml,relsXml,sharedStringsXml,sheets});
               users.push(...parsedWb.users);projects.push(...parsedWb.projects);for(const acc of parsedWb.accounts)accounts.add(acc);
             }catch{}
             continue;
@@ -9912,46 +10204,62 @@ Object.assign(EN,{
   '云资源标识':'Cloud resource ID','联系电话':'Phone / Landline','纳税编号':'Taxpayer ID','银行代码':'SWIFT / BIC code','商户或订单标识':'Merchant / Tracking ID','出生日期':'Date of birth','位置坐标':'GPS coordinates','主机与用户标识':'User@host prompt',
   '场景预设':'Presets','平衡标准':'Balanced','日志分享':'Share Logs','全量归档':'Full Privacy Archive',
   '额外匹配姓名、学校、单位、地址、证件、账号、网址、IP、端口与磁盘路径等宽泛信息。':'Also redacts broad personal info, URLs, domains, IPs, ports, and disk paths.',
-  '已启用词条':'Active terms','已导入':'Imported','密词词典键值对命中':'Built-in dictionary key-value match','内置内网域名后缀词典命中':'Internal domain suffix match','内置 AI / 云厂商凭据词典命中':'Built-in AI / cloud credential key match','内置研发凭据键名命中':'Built-in dev credential key match','内置个人隐私字段词典命中':'Built-in personal privacy field match','用户导入密词词典':'User-imported dictionary term'
+  '已启用词条':'Active terms','已导入':'Imported','密词词典键值对命中':'Built-in dictionary key-value match','内置内网域名后缀词典命中':'Internal domain suffix match','内置 AI / 云厂商凭据词典命中':'Built-in AI / cloud credential key match','内置研发凭据键名命中':'Built-in dev credential key match','内置个人隐私字段词典命中':'Built-in personal privacy field match','用户导入密词词典':'User-imported dictionary term',
+  '命令行密码参数':'CLI password argument','命令行基本认证凭据':'CLI basic-auth credentials','命令认证口令':'Command authentication password',
+  '已截断':'Truncated','部分导出详情因长度/层级限制已截断，完整内容见原始导出包。':'Some export details were truncated due to size or depth limits; see the original export package for full data.',
+  '部分导出详情已截断，完整数据见原始导出包':'Some export details were truncated; see the original export package for full data','组件详情已截断':'Component details truncated','工具输入':'Tool input','工具输出':'Tool output','错误':'Error','无效链接':'Invalid link','跳过损坏的对话记录':'Skipped malformed conversation records',
+  '本地保存词典与白名单（默认纯临时；开启后词条将明文存于本浏览器 localStorage）':'Persist dictionary & allowlist (ephemeral by default; imported terms are stored in plaintext in browser localStorage)',
+  '提示：导入词条以明文保存在本浏览器 localStorage 中（上限 {max} 条），共用设备请在使用后点击「一键清空本地缓存」。':'Notice: imported terms are stored in plaintext in this browser\'s localStorage (cap: {max}); click "Clear saved data" before leaving a shared device.',
+  '（已仅保存前 {max} 条）':' (saved first {max} terms only)',
+  '本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。':'Failed to persist locally (storage quota exceeded or private browsing); dictionary remains session-only.'
 });
 const REDACTION_PERSIST_KEY='cv-redaction-persist';
 const REDACTION_PACKS_KEY='cv-redaction-dict-packs';
 const REDACTION_TERMS_KEY='cv-redaction-dict-terms';
 const REDACTION_ALLOW_KEY='cv-redaction-allow-hashes';
+const MAX_PERSISTED_TERMS=2000;
 let sessionRedactionState=null;
 function getSessionRedactionState(core){
   const packs=core.dictionaryPacks();
   const defaultPackIds=packs.filter(p=>p.defaultEnabled).map(p=>p.id);
   if(sessionRedactionState)return sessionRedactionState;
-  let persist=false,enabledPacks=[...defaultPackIds],importedTerms=[],allowHashes=[];
+  let persist=false,enabledPacks=[...defaultPackIds],importedTerms=[],allowHashes=[],storageError='';
   try{
     persist=localStorage.getItem(REDACTION_PERSIST_KEY)==='1';
     if(persist){
       const savedPacks=JSON.parse(localStorage.getItem(REDACTION_PACKS_KEY)||'null');
       if(Array.isArray(savedPacks))enabledPacks=savedPacks.filter(id=>packs.some(p=>p.id===id));
       const savedTerms=JSON.parse(localStorage.getItem(REDACTION_TERMS_KEY)||'null');
-      if(Array.isArray(savedTerms))importedTerms=core.parseImportedDictionary(savedTerms);
+      if(Array.isArray(savedTerms))importedTerms=core.parseImportedDictionary(savedTerms).slice(0,MAX_PERSISTED_TERMS);
       const savedAllow=JSON.parse(localStorage.getItem(REDACTION_ALLOW_KEY)||'null');
       if(Array.isArray(savedAllow))allowHashes=savedAllow.filter(s=>typeof s==='string').slice(0,2000);
     }
-  }catch{}
-  sessionRedactionState={persist,enabledPacks,importedTerms,allowHashes};
+  }catch(err){persist=false;storageError=err?.message||String(err);}
+  sessionRedactionState={persist,enabledPacks,importedTerms,allowHashes,storageError};
   return sessionRedactionState;
 }
 function syncPersistedRedactionState(state){
-  try{
-    if(!state.persist){
+  if(!state.persist){
+    try{
       localStorage.removeItem(REDACTION_PERSIST_KEY);
       localStorage.removeItem(REDACTION_PACKS_KEY);
       localStorage.removeItem(REDACTION_TERMS_KEY);
       localStorage.removeItem(REDACTION_ALLOW_KEY);
-      return;
-    }
+      return{ok:true,truncated:false,error:''};
+    }catch(err){return{ok:false,truncated:false,error:err?.message||String(err)};}
+  }
+  const toSave=Array.isArray(state.importedTerms)?state.importedTerms.slice(0,MAX_PERSISTED_TERMS):[];
+  const truncated=Array.isArray(state.importedTerms)&&state.importedTerms.length>MAX_PERSISTED_TERMS;
+  try{
     localStorage.setItem(REDACTION_PERSIST_KEY,'1');
     localStorage.setItem(REDACTION_PACKS_KEY,JSON.stringify(state.enabledPacks));
-    localStorage.setItem(REDACTION_TERMS_KEY,JSON.stringify(state.importedTerms));
-    localStorage.setItem(REDACTION_ALLOW_KEY,JSON.stringify(state.allowHashes));
-  }catch{}
+    localStorage.setItem(REDACTION_TERMS_KEY,JSON.stringify(toSave));
+    localStorage.setItem(REDACTION_ALLOW_KEY,JSON.stringify((state.allowHashes||[]).slice(0,2000)));
+    return{ok:true,truncated,error:''};
+  }catch(err){
+    try{localStorage.removeItem(REDACTION_PERSIST_KEY);localStorage.removeItem(REDACTION_PACKS_KEY);localStorage.removeItem(REDACTION_TERMS_KEY);localStorage.removeItem(REDACTION_ALLOW_KEY);}catch{}
+    return{ok:false,truncated:false,error:err?.message||String(err)};
+  }
 }
 function redactConversation(conv,style='standard',strict=false,options={}){const core=workerDomainCore();core.configure({lang:currentLang,labels:EN});return core.redactConversation(conv,style,strict,options);}
 function redactionDialog(conv){
@@ -9995,10 +10303,11 @@ function redactionDialog(conv){
   const persistRow=el('div','redaction-dict-persist');
   const persistLabel=el('label','redaction-persist-label');
   const persistCb=document.createElement('input');persistCb.type='checkbox';persistCb.checked=persistLocal;
-  persistLabel.append(persistCb,el('span',null,t('本地保存词典与白名单（默认纯临时，不落盘）')));
+  persistLabel.append(persistCb,el('span',null,t('本地保存词典与白名单（默认纯临时；开启后词条将明文存于本浏览器 localStorage）')));
   const clearSavedBtn=button(t('一键清空本地缓存'),'clear-saved','redaction-mini-btn');
   persistRow.append(persistLabel,clearSavedBtn);
-  dictBox.append(dictHead,dictHelp,packBar,dictActions,persistRow);
+  const persistWarn=el('div','redaction-persist-warn');persistWarn.setAttribute('role','alert');
+  dictBox.append(dictHead,dictHelp,packBar,dictActions,persistRow,persistWarn);
   dialog.append(dictBox);
 
   const custom=el('label','redaction-custom'),input=el('textarea');input.id='redaction-custom';input.rows=3;input.maxLength=8192;input.autocomplete='off';input.spellcheck=false;custom.append(el('b',null,t('自定义敏感词')),input,el('span',null,t('每行一项，区分大小写，按原文精确替换。最多 100 项；仅保留在当前弹窗，不保存。')));
@@ -10010,7 +10319,22 @@ function redactionDialog(conv){
     store.enabledPacks=[...enabledPacks];
     store.importedTerms=[...importedTerms];
     store.allowHashes=[...allowHashes];
-    syncPersistedRedactionState(store);
+    const saveRes=syncPersistedRedactionState(store);
+    if(!saveRes.ok){
+      persistLocal=false;store.persist=false;persistCb.checked=false;store.storageError=saveRes.error;
+      persistWarn.textContent='⚠️ '+t('本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。');
+      persistWarn.className='redaction-persist-warn is-error';
+      persistWarn.hidden=false;
+    }else if(persistLocal){
+      store.storageError='';
+      persistWarn.textContent='⚠️ '+t('提示：导入词条以明文保存在本浏览器 localStorage 中（上限 {max} 条），共用设备请在使用后点击「一键清空本地缓存」。',{max:MAX_PERSISTED_TERMS})+(saveRes.truncated?t('（已仅保存前 {max} 条）',{max:MAX_PERSISTED_TERMS}):'');
+      persistWarn.className='redaction-persist-warn';
+      persistWarn.hidden=false;
+    }else{
+      persistWarn.textContent=store.storageError?('⚠️ '+t('本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。')):'';
+      persistWarn.className='redaction-persist-warn'+(store.storageError?' is-error':'');
+      persistWarn.hidden=!store.storageError;
+    }
     const activePackCount=packsMeta.filter(p=>enabledPacks.has(p.id)).reduce((sum,p)=>sum+p.count,0);
     dictStats.textContent=t('已启用词条')+': '+(activePackCount+importedTerms.length)+' · '+t('已导入')+': '+importedTerms.length;
     clearImportedBtn.disabled=importedTerms.length===0;
@@ -10088,7 +10412,7 @@ function redactionDialog(conv){
       }
       case 'clear-imported':importedTerms=[];queue(0);break;
       case 'clear-saved':
-        persistLocal=false;persistCb.checked=false;importedTerms=[];allowHashes=[];
+        persistLocal=false;persistCb.checked=false;importedTerms=[];allowHashes=[];store.storageError='';
         enabledPacks=new Set(packsMeta.filter(p=>p.defaultEnabled).map(p=>p.id));
         queue(0);break;
       case 'allow':{
@@ -10990,6 +11314,10 @@ function renderGptViews(block, location = '') {
       const badge = add(header, 'span', t('历史记录中不可执行'));
       badge.className = 'gpt-card-badge';
     }
+    if (view.truncated) {
+      const badge = add(header, 'span', t('已截断'));
+      badge.className = 'gpt-card-badge';
+    }
     if (view.description) {
       const desc = add(card, 'p', view.description);
       desc.className = 'gpt-card-desc';
@@ -11150,6 +11478,10 @@ function renderGptViews(block, location = '') {
       details.className = 'gpt-card-details';
       add(details, 'summary', t('查看导出信息'));
       add(details, 'pre', view.details);
+      if (view.truncated) {
+        const warn = add(details, 'p', t('部分导出详情因长度/层级限制已截断，完整内容见原始导出包。'));
+        warn.className = 'gpt-card-muted';
+      }
     }
   }
   return host.outerHTML;
@@ -11210,7 +11542,7 @@ let analyticsWorker=null,analyticsWorkerUrl='',analyticsResult=null,analyticsPro
 function archiveAnalysisCore(){
   const list=value=>Array.isArray(value)?value:[];
   async function calculateAnalytics(records,materialize,customStopZh=[],checkpoint=async()=>{}){
-    const state={conversations:0,messages:0,human:0,assistant:0,humanCharacters:0,assistantCharacters:0,characters:0,thinking:0,tools:0,toolErrors:0,attachments:0,textBlocks:0,imageBlocks:0,artifacts:0,webSearches:0,emptyMessages:0,branchPoints:0,alternativeMessages:0,branchedConversations:0,conversationDurationMs:0,months:{},activeDates:{},weekdays:Array(7).fill(0),hours:Array(24).fill(0),models:{},platforms:{},toolNames:{},depths:{},wordsZh:{},wordsEn:{},responseLatencies:[],longest:[],lateNightMessages:0,longestThinking:null,mostToolErrors:null};
+    const state={conversations:0,messages:0,malformedLines:0,human:0,assistant:0,humanCharacters:0,assistantCharacters:0,characters:0,thinking:0,tools:0,toolErrors:0,attachments:0,textBlocks:0,imageBlocks:0,artifacts:0,webSearches:0,emptyMessages:0,branchPoints:0,alternativeMessages:0,branchedConversations:0,conversationDurationMs:0,months:{},activeDates:{},weekdays:Array(7).fill(0),hours:Array(24).fill(0),models:{},platforms:{},toolNames:{},depths:{},wordsZh:{},wordsEn:{},responseLatencies:[],longest:[],lateNightMessages:0,longestThinking:null,mostToolErrors:null};
     const add=(object,key,n=1)=>{object[key]=(object[key]||0)+n;};
     const stopEn=new Set('a an and are as at be been but by can could did do does for from had has have he her hers him his how i if in into is it its may me might more most my no not of on or our ours she should so some than that the their theirs them then there these they this those to too us was we were what when where which who why will with would you your yours'.split(' '));
     const stopZh=new Set(('的 了 和 是 在 我 有 就 不 人 都 一 一个 上 也 很 到 说 要 去 你 会 着 没有 看 好 自己 这 那 里 为 以 及 与 或 而 被 把 对 从 等 中 能 可以 进行 使用 需要 如果 这个 这些 我们 你们 他们 因为 所以 然后 而且 但是 还是 已经 可能 现在 之后 之前 其中 通过 对于 关于 根据 按照 什么 怎么 为什么 哪个 哪些 哪里 这里 那里 这样 那样 这么 那么 不是 不能 无法 不会 不同 一些 一种 本身 目前 当前 直接 完全 真正 真实 所有 全部 整个 完整 相关 具体 一般 通常 主要 核心 内容 问题 文章 说明 数据 文件 图片 标题 结构 技术 逻辑 工具 系统 服务 设计 代码 网站 产品 项目 章节 分类 部分 方面 东西 事情 你的 我的 他的 她的 它的 我们的 你们的 他们的 各种 某些 任何 其他 还有 因此 例如 吧 呢 啊 哦 嗯 呀 嘿 哈 哈哈 诶 哎 唉 这类 这次 这点 这个问题 这种情况 就是 那个 那些 知道 的是 存在 或者 开始 几个 这种 出来 只是 只是说 还有点 一下 一下子 一直 一定 一样 一起 一共 多个 少数 许多 多少 时候 以后 以前 现在的 之后的 起来 下来 上来 回来 过去').split(/\s+/));
@@ -11226,7 +11558,10 @@ function archiveAnalysisCore(){
     };
     for await(const record of records){
       await checkpoint();
-      const conversation=materialize(record),messages=list(conversation.chat_messages);state.conversations++;
+      let conversation=null;
+      try{conversation=materialize(record);}catch{state.malformedLines++;continue;}
+      if(!conversation||typeof conversation!=='object'){state.malformedLines++;continue;}
+      const messages=list(conversation.chat_messages);state.conversations++;
       const plat=conversation.sourcePlatform||record.meta?.sourcePlatform||'claude';
       if(!state.platforms[plat])state.platforms[plat]={conversations:0,messages:0,characters:0};
       state.platforms[plat].conversations++;
@@ -11280,7 +11615,10 @@ function archiveAnalysisCore(){
     const appears=(text,keyword)=>{if(/[\u4e00-\u9fff]/.test(keyword))return text.includes(keyword);const escaped=keyword.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9_])'+escaped+'([^a-z0-9_]|$)','i').test(text);};
     for await(const record of records){
       await checkpoint();
-      const conversation=materialize(record),messages=list(conversation.chat_messages),exactCandidates=new Set(),exactFiles=new Set(),queries=[];
+      let conversation=null;
+      try{conversation=materialize(record);}catch{continue;}
+      if(!conversation||typeof conversation!=='object')continue;
+      const messages=list(conversation.chat_messages),exactCandidates=new Set(),exactFiles=new Set(),queries=[];
       const wsId=conversation.workspaceId||record.meta?.workspaceId,wsNorm=wsId?String(wsId).replace(/^cwd_/,''):'';
       if(wsId&&(wsOwners[wsId]||wsOwners[wsNorm]||stats['ws:cwd:'+wsId]||stats['ws:cwd:'+wsNorm])){map[record.meta.uuid]=wsOwners[wsId]||wsOwners[wsNorm]||(stats['ws:cwd:'+wsId]?'ws:cwd:'+wsId:'ws:cwd:'+wsNorm);evidence[record.meta.uuid]={method:'workspace',confidence:1,files:[],queries:[],keywords:[]};}
       else if(wsId&&stats['grok:ws:'+wsId]){map[record.meta.uuid]='grok:ws:'+wsId;evidence[record.meta.uuid]={method:'workspace',confidence:1,files:[],queries:[],keywords:[]};}
@@ -11326,8 +11664,8 @@ function dataWorkerMain(){
   const shared=archiveAnalysisCore();
   const consumers=new Set();let auxiliaryRecords=[],largestImportChunk=0;
   let analyticsPort=null,analyticsStream=null,importPort=null;
-  function closeRecordPort(state){state.port.postMessage({type:'sourceChanged',generation,requestId:state.stream?.requestId});state.port.close();consumers.delete(state);}
-  function closeAnalyticsPort(){analyticsStream=null;if(analyticsPort){for(const state of consumers)if(state.port===analyticsPort)closeRecordPort(state);analyticsPort.close();}analyticsPort=null;}
+  function closeRecordPort(state){try{state.port.postMessage({type:'sourceChanged',generation,requestId:state.stream?.requestId});}catch{}try{state.port.close();}catch{}consumers.delete(state);}
+  function closeAnalyticsPort(){analyticsStream=null;if(analyticsPort){for(const state of [...consumers])if(state.port===analyticsPort)closeRecordPort(state);try{analyticsPort.close();}catch{}}analyticsPort=null;}
   function connectRecords(port,id){
     const state={port,id,stream:null};consumers.add(state);
     port.onmessage=event=>{
@@ -11463,7 +11801,7 @@ function dataWorkerMain(){
   const responseGeneration=request=>Number(request.generation)||generation;
   const reply=(request,result)=>(request._port||self).postMessage({requestId:request.requestId,generation:responseGeneration(request),type:'result',result});
   const fail=(request,error)=>(request._port||self).postMessage({requestId:request.requestId,generation:responseGeneration(request),type:'error',error:error?.message||String(error)});
-  function reset(nextGeneration){closeAnalyticsPort();for(const state of consumers)state.port.close();consumers.clear();auxiliaryRecords=[];largestImportChunk=0;searchPromise=null;generation=Number(nextGeneration)||generation+1;records=[];byUuid=new Map();decoder=null;textChunks=[];searchIndex=null;parsedCache.clear();}
+  function reset(nextGeneration){closeAnalyticsPort();for(const state of [...consumers])closeRecordPort(state);consumers.clear();auxiliaryRecords=[];largestImportChunk=0;searchPromise=null;generation=Number(nextGeneration)||generation+1;records=[];byUuid=new Map();decoder=null;textChunks=[];searchIndex=null;parsedCache.clear();}
   function cacheDb(){return new Promise((resolve,reject)=>{if(!self.indexedDB){resolve(null);return;}const request=indexedDB.open(CACHE_DB,1);request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(CACHE_STORE))db.createObjectStore(CACHE_STORE);};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
   async function cacheGet(key){const db=await cacheDb();if(!db)return null;try{return await new Promise((resolve,reject)=>{const request=db.transaction(CACHE_STORE,'readonly').objectStore(CACHE_STORE).get(key);request.onsuccess=()=>resolve(request.result||null);request.onerror=()=>reject(request.error);});}finally{db.close();}}
   async function cachePut(key,value){const db=await cacheDb();if(!db)return false;try{await new Promise((resolve,reject)=>{const transaction=db.transaction(CACHE_STORE,'readwrite');transaction.objectStore(CACHE_STORE).put(value,key);transaction.oncomplete=()=>resolve();transaction.onerror=()=>reject(transaction.error);transaction.onabort=()=>reject(transaction.error||new Error('cache transaction aborted'));});return true;}finally{db.close();}}
@@ -11510,7 +11848,7 @@ function dataWorkerMain(){
           }
           record.meta.source=stage.filename;record.meta._sourcePackage=stage.id;next.set(record.meta.uuid,record);additions.push(record);
         }
-        records=records.concat(additions);byUuid=next;for(const id of accounts)archiveAccounts.add(id);packageIds.add(stage.id);packageStage=null;contentRevision++;searchIndex=null;searchPromise=null;parsedCache.clear();closeAnalyticsPort();for(const consumer of consumers)closeRecordPort(consumer);
+        records=records.concat(additions);byUuid=next;for(const id of accounts)archiveAccounts.add(id);packageIds.add(stage.id);packageStage=null;contentRevision++;searchIndex=null;searchPromise=null;parsedCache.clear();closeAnalyticsPort();for(const consumer of [...consumers])closeRecordPort(consumer);
         reply(request,{...ingestSummary(false),revision:contentRevision,conflicts});return;
       }
       if(request.type==='reset'){
@@ -11534,7 +11872,7 @@ importPort?.close();importPort=null;reset(request.generation);reply(request,{ok:
         records=cached.records;byUuid=new Map(records.map(record=>[record.meta.uuid,record]));searchIndex=cached.searchIndex?new Map(cached.searchIndex):null;parsedCache.clear();reply(request,{hit:true,...ingestSummary(true)});return;
       }
       if(request.type==='cacheStore'){const key=request.payload?.key;if(!key)throw new Error('cache key missing');reply(request,{stored:await cachePut(key,{schema:CACHE_SCHEMA,createdAt:Date.now(),records,searchIndex:searchIndex?[...searchIndex]:null})});return;}
-      if(request.type==='recordsDisconnect'){for(const state of consumers)if(state.id===request.payload.id){state.port.close();consumers.delete(state);}reply(request,{ok:true});return;}
+      if(request.type==='recordsDisconnect'){for(const state of [...consumers])if(state.id===request.payload.id){try{state.port.close();}catch{}consumers.delete(state);}reply(request,{ok:true});return;}
       if(request.type==='recordsConnect'){connectRecords(request.payload.port,request.payload.id);reply(request,{ok:true});return;}
       if(request.type==='auxiliary'||request.type==='auxiliaryTexts'){
         const core=workerDomainCore();core.configure(request.context);const values=request.type==='auxiliaryTexts'?core.parseDesignExports(request.payload||[]):request.payload||[];
@@ -11677,9 +12015,11 @@ function analyticsWorkerMain(){
   async function ensureIndex(token){
     if(index)return;
     const conversations=[],models=new Set(['']),roles=new Set();let min=null,max=null;
+    const safeParseRecord=raw=>{if(raw&&typeof raw==='object')return raw;if(typeof raw!=='string')return null;try{const parsed=JSON.parse(raw.replace(/^\uFEFF/,''));return parsed&&typeof parsed==='object'?parsed:null;}catch{return null;}};
     async function* indexRecords(){
     for await(const record of records(token)){
-      const conversation=JSON.parse(record.raw),messages=Array.isArray(conversation.chat_messages)?conversation.chat_messages:[],rows=[];
+      const conversation=safeParseRecord(record.raw);if(!conversation)continue;
+      const messages=Array.isArray(conversation.chat_messages)?conversation.chat_messages:[],rows=[];
       for(let messageIndex=0;messageIndex<messages.length;messageIndex++){
         if(messageIndex%128===0){await checkpoint(token);emit('progress',token.requestId,{loaded:conversations.length+messageIndex/Math.max(1,messages.length),total:settings.totalConversations,phase:'index'});}
         const message=messages[messageIndex],timestamp=Date.parse(message.created_at||message.updated_at||''),day=Number.isFinite(timestamp)?dayNumber(dayKey(new Date(timestamp))):null;
@@ -11814,7 +12154,7 @@ function analyticsWorkerMain(){
         const key='overview:'+JSON.stringify([generation,message.stopwordVersion,message.customStopZh]);
         result=cache.get(key);
         if(result){cache.delete(key);cache.set(key,result);}
-        else{result=await shared.calculateAnalytics(records(token),record=>JSON.parse(record.raw),message.customStopZh,async detail=>{await checkpoint(token);if(detail)emit('progress',token.requestId,{loaded:detail.done+detail.messageIndex/Math.max(1,detail.totalMessages),total:settings.totalConversations,phase:'overview'});});cache.set(key,result);while(cache.size>12)cache.delete(cache.keys().next().value);}
+        else{result=await shared.calculateAnalytics(records(token),record=>{if(record?.raw&&typeof record.raw==='object')return record.raw;try{return JSON.parse(String(record?.raw||'').replace(/^\uFEFF/,''));}catch{return null;}},message.customStopZh,async detail=>{await checkpoint(token);if(detail)emit('progress',token.requestId,{loaded:detail.done+detail.messageIndex/Math.max(1,detail.totalMessages),total:settings.totalConversations,phase:'overview'});});cache.set(key,result);while(cache.size>12)cache.delete(cache.keys().next().value);}
       }else result=await(message.type==='query'?query(token,message):drilldown(token,message));
       await checkpoint(token,true);active=null;emit('result',message.requestId,{result,mode:message.type});
     }).catch(error=>{if(error.canceled)return;if(active===token){active=null;emit('error',message.requestId,{error:error.message});}});
@@ -14866,8 +15206,13 @@ function renderBlock(block,location=''){
       +'<div class="tool-result-body" style="display:none">'+(body||'<span style="color:var(--text3)">'+esc(t('无内容'))+'</span>')+'</div></div>';
   }
   if(blockType==='image'){
+    if(block._redactedMedia)return '<div class="img-placeholder">🖼️ '+esc(t('附件图片已从安全导出中省略'))+'</div>';
     if(block.data&&block.media_type){
       const durl=safeImageUrl('data:'+block.media_type+';base64,'+block.data);
+      if(durl)return '<div class="attachment-block attachment-preview"><img src="'+escAttr(durl)+'" alt="'+escAttr(t('内联图片'))+'"></div>';
+    }
+    if(block.url){
+      const durl=safeImageUrl(block.url);
       if(durl)return '<div class="attachment-block attachment-preview"><img src="'+escAttr(durl)+'" alt="'+escAttr(t('内联图片'))+'"></div>';
     }
     return '<div class="img-placeholder">🖼 '+t('图片')+' ('+esc(block.file_uuid||'')+')</div>';
@@ -15017,7 +15362,20 @@ async function preparePdfConversation(conv){
     while(start<total){if(generation!==dataWorkerGeneration)throw abortFeature();const page=await featureRequest('task','pdfPage',{...payload,...(conv?._redaction||{}),pdfId,start});if(generation!==dataWorkerGeneration)throw abortFeature();total=page.total;if(page.title!==undefined)conv._exportTitle=page.title;root.insertAdjacentHTML('beforeend',page.messages.map(renderMsg).join(''));start+=page.messages.length;if(!page.messages.length)break;await new Promise(resolve=>setTimeout(resolve,0));}
     for(const frame of root.querySelectorAll('iframe.vhtml[data-visual-doc]'))activateVisualFrame(frame);
     if(typeof mermaid!=='undefined'){
-      const nodes=[...root.querySelectorAll('.mermaid')];if(nodes.length){try{mermaid.initialize({startOnLoad:false,theme:'default'});await mermaid.run({nodes});}catch(e){console.warn('PDF mermaid',e);}}
+      const nodes=[...root.querySelectorAll('.mermaid')];
+      if(nodes.length){
+        const restoreDark=document.documentElement.getAttribute('data-theme')==='dark';
+        const restoreKey=restoreDark?'dark':'light';
+        try{
+          mermaidInitializedTheme=null;
+          mermaid.initialize({startOnLoad:false,theme:'default'});
+          await mermaid.run({nodes});
+        }catch(e){console.warn('PDF mermaid',e);}
+        finally{
+          try{mermaid.initialize({startOnLoad:false,...mermaidThemeConfig(restoreDark)});mermaidInitializedTheme=restoreKey;}
+          catch{mermaidInitializedTheme=null;}
+        }
+      }
     }
     await new Promise(resolve=>setTimeout(resolve,350));
     return root.innerHTML;
@@ -15085,12 +15443,10 @@ function importedLink(url,label){
   return href?'<a href="'+escAttr(href)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+esc(label)+'</a>':esc(label);
 }
 function esc(s){
-  const d=document.createElement('div');
-  d.appendChild(document.createTextNode(String(s)));
-  return d.innerHTML;
+  return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 function escAttr(s){
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  return esc(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 function fmtDate(iso){
   if(!iso)return '';

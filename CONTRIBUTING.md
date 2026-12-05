@@ -69,6 +69,12 @@ npm run policy
 npm run test:smoke -- --reporter=line
 ```
 
+Or run the full test suite (offline build, all unit/policy/benchmark suites, browser E2E, and offline release E2E):
+
+```bash
+npm test
+```
+
 For offline-distribution changes:
 
 ```bash
