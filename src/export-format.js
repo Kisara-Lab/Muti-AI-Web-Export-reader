@@ -128,5 +128,30 @@ function exportFormatCore(){
     const safeLang=String(lang||'').replace(/[^a-zA-Z0-9_+-]/g,'');
     return fence+safeLang+'\n'+body+(body&&!body.endsWith('\n')?'\n':body?'':'\n')+fence;
   }
-  return{sha256,downloadUrl,manifest,logicalPath,frontmatter,memory,memoryFiles,safeMarkdownUrl,escapeMarkdownText,escapeMarkdownHeading,formatMarkdownLink,formatMarkdownFence};
+  const ZIP_LIMITS={maxEntries:10000,maxTotalUncompressed:512*1024*1024,maxEntryUncompressed:256*1024*1024,maxRatio:100,ratioMinUncompressed:64*1024*1024};
+  function validateZipLimits(zipFiles,opts={}){
+    const maxEntries=opts.maxEntries??ZIP_LIMITS.maxEntries;
+    const maxTotalUncompressed=opts.maxTotalUncompressed??ZIP_LIMITS.maxTotalUncompressed;
+    const maxEntryUncompressed=opts.maxEntryUncompressed??ZIP_LIMITS.maxEntryUncompressed;
+    const maxRatio=opts.maxRatio??ZIP_LIMITS.maxRatio;
+    const ratioMinUncompressed=opts.ratioMinUncompressed??ZIP_LIMITS.ratioMinUncompressed;
+    let entryCount=0,totalUncompressed=0;
+    for(const [name,entry]of Object.entries(zipFiles||{})){
+      if(!entry||entry.dir||name.startsWith('__MACOSX/'))continue;
+      if(++entryCount>maxEntries)throw new Error('ZIP archive exceeds maximum entry limit ('+maxEntries+')');
+      const rawData=entry._data;
+      const uncompressedSize=Number(rawData?.uncompressedSize);
+      const compressedSize=Number(rawData?.compressedSize);
+      if(Number.isFinite(uncompressedSize)&&uncompressedSize>=0){
+        if(uncompressedSize>maxEntryUncompressed)throw new Error('ZIP entry exceeds uncompressed size limit: '+name);
+        totalUncompressed+=uncompressedSize;
+        if(totalUncompressed>maxTotalUncompressed)throw new Error('ZIP archive exceeds total uncompressed size limit');
+        if(uncompressedSize>=ratioMinUncompressed&&Number.isFinite(compressedSize)&&compressedSize>0&&(uncompressedSize/compressedSize)>maxRatio){
+          throw new Error('ZIP entry exceeds safe compression ratio: '+name);
+        }
+      }
+    }
+    return{entries:entryCount,totalUncompressed};
+  }
+  return{sha256,downloadUrl,manifest,logicalPath,frontmatter,memory,memoryFiles,safeMarkdownUrl,escapeMarkdownText,escapeMarkdownHeading,formatMarkdownLink,formatMarkdownFence,ZIP_LIMITS,validateZipLimits};
 }

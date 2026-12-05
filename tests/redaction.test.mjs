@@ -124,3 +124,48 @@ test('all embedded image block shapes (including Gemini media_type+data) are red
     assert.equal(out.conv.chat_messages[0].content[1]._redactedMedia,true,'missing _redactedMedia for '+name);
   }
 });
+
+test('trailing sentence punctuation after emails is still redacted (#64)',()=>{
+  const samples=[
+    'mail me at john@example.com.',
+    'john@example.com.\nNext sentence.',
+    'x john@example.com-ok',
+    'john@example.com, ok',
+    'send to john@example.com-bar.org.'
+  ];
+  for(const line of samples){
+    const res=core.redactConversation(sample(line));
+    const out=text(res);
+    assert.ok(!out.includes('john@example.com'),'missed email in: '+line+' -> '+out);
+    assert.ok(out.includes('[REDACTED:邮箱]'),'missing email tag for: '+line);
+    if(line.includes('-bar.org')){
+      assert.equal(out,'send to [REDACTED:邮箱].');
+    }
+  }
+  const untouched=text(core.redactConversation(sample('user@example.com123')));
+  assert.ok(untouched.includes('user@example.com123'));
+});
+
+test('plain English Bearer/Basic phrases are ignored while real credentials are redacted (#66)',()=>{
+  const benign=[
+    'Basic usage of the API',
+    'basic idea: use a loop',
+    'Bearer of bad news',
+    'Basic authentication overview'
+  ];
+  for(const phrase of benign){
+    const res=core.redactConversation(sample(phrase));
+    assert.equal(text(res),phrase,'unexpected redaction on: '+phrase);
+    assert.equal(res.total,0);
+  }
+  const secrets=[
+    'Bearer '+'eyJhbGciOiJIUzI1NiJ9.abcdef123456.xyz987',
+    'Bearer '+'sk_live_synthetic12345678',
+    'Basic dXNlcjpwYXNz',
+    'Authorization: Bearer fiction'
+  ];
+  for(const sec of secrets){
+    const out=text(core.redactConversation(sample(sec)));
+    assert.ok(!out.includes(sec.split(/\s+/).pop()),'missed credential in: '+sec);
+  }
+});

@@ -35,13 +35,16 @@ Object.assign(EN,{
   '本地保存词典与白名单（默认纯临时；开启后词条将明文存于本浏览器 localStorage）':'Persist dictionary & allowlist (ephemeral by default; imported terms are stored in plaintext in browser localStorage)',
   '提示：导入词条以明文保存在本浏览器 localStorage 中（上限 {max} 条），共用设备请在使用后点击「一键清空本地缓存」。':'Notice: imported terms are stored in plaintext in this browser\'s localStorage (cap: {max}); click "Clear saved data" before leaving a shared device.',
   '（已仅保存前 {max} 条）':' (saved first {max} terms only)',
-  '本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。':'Failed to persist locally (storage quota exceeded or private browsing); dictionary remains session-only.'
+  '本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。':'Failed to persist locally (storage quota exceeded or private browsing); dictionary remains session-only.',
+  '本地保存失败（浏览器存储配额不足或隐私模式限制）。已保留上次保存的词典，本次修改仅在当前会话生效。':'Failed to persist locally (storage quota exceeded or private browsing). Previously saved dictionary was preserved; current changes apply to this session only.',
+  '本地保存失败（浏览器存储配额不足或隐私模式限制），本地已保存的词典可能已丢失，请先导出备份后重试。':'Failed to persist locally (storage quota exceeded or private browsing); previously saved dictionary may have been lost. Export a backup before retrying.'
 });
 const REDACTION_PERSIST_KEY='cv-redaction-persist';
 const REDACTION_PACKS_KEY='cv-redaction-dict-packs';
 const REDACTION_TERMS_KEY='cv-redaction-dict-terms';
 const REDACTION_ALLOW_KEY='cv-redaction-allow-hashes';
 const MAX_PERSISTED_TERMS=2000;
+const MAX_PERSISTED_ALLOW=2000;
 let sessionRedactionState=null;
 function getSessionRedactionState(core){
   const packs=core.dictionaryPacks();
@@ -56,33 +59,47 @@ function getSessionRedactionState(core){
       const savedTerms=JSON.parse(localStorage.getItem(REDACTION_TERMS_KEY)||'null');
       if(Array.isArray(savedTerms))importedTerms=core.parseImportedDictionary(savedTerms).slice(0,MAX_PERSISTED_TERMS);
       const savedAllow=JSON.parse(localStorage.getItem(REDACTION_ALLOW_KEY)||'null');
-      if(Array.isArray(savedAllow))allowHashes=savedAllow.filter(s=>typeof s==='string').slice(0,2000);
+      if(Array.isArray(savedAllow))allowHashes=savedAllow.filter(s=>typeof s==='string').slice(-MAX_PERSISTED_ALLOW);
     }
   }catch(err){persist=false;storageError=err?.message||String(err);}
   sessionRedactionState={persist,enabledPacks,importedTerms,allowHashes,storageError};
   return sessionRedactionState;
 }
-function syncPersistedRedactionState(state){
+function syncPersistedRedactionState(state,opts={}){
+  const keys=[REDACTION_PERSIST_KEY,REDACTION_PACKS_KEY,REDACTION_TERMS_KEY,REDACTION_ALLOW_KEY];
   if(!state.persist){
+    if(opts.clearIfDisabled===false)return{ok:true,truncated:false,error:''};
     try{
-      localStorage.removeItem(REDACTION_PERSIST_KEY);
-      localStorage.removeItem(REDACTION_PACKS_KEY);
-      localStorage.removeItem(REDACTION_TERMS_KEY);
-      localStorage.removeItem(REDACTION_ALLOW_KEY);
+      for(const k of keys)localStorage.removeItem(k);
       return{ok:true,truncated:false,error:''};
-    }catch(err){return{ok:false,truncated:false,error:err?.message||String(err)};}
+    }catch(err){return{ok:false,truncated:false,hadPrevious:false,restored:false,error:err?.message||String(err)};}
   }
-  const toSave=Array.isArray(state.importedTerms)?state.importedTerms.slice(0,MAX_PERSISTED_TERMS):[];
-  const truncated=Array.isArray(state.importedTerms)&&state.importedTerms.length>MAX_PERSISTED_TERMS;
+  const rawTerms=Array.isArray(state.importedTerms)?state.importedTerms:[];
+  const rawAllow=Array.isArray(state.allowHashes)?state.allowHashes:[];
+  const toSave=rawTerms.slice(0,MAX_PERSISTED_TERMS);
+  const allowToSave=rawAllow.slice(-MAX_PERSISTED_ALLOW);
+  const truncated=rawTerms.length>MAX_PERSISTED_TERMS||rawAllow.length>MAX_PERSISTED_ALLOW;
+  let backup=null,hadPrevious=false;
   try{
-    localStorage.setItem(REDACTION_PERSIST_KEY,'1');
-    localStorage.setItem(REDACTION_PACKS_KEY,JSON.stringify(state.enabledPacks));
+    backup=new Map(keys.map(k=>[k,localStorage.getItem(k)]));
+    hadPrevious=[...backup.values()].some(v=>v!==null);
+  }catch{backup=new Map();}
+  try{
+    if(backup.get(REDACTION_TERMS_KEY)!==null)localStorage.removeItem(REDACTION_TERMS_KEY);
     localStorage.setItem(REDACTION_TERMS_KEY,JSON.stringify(toSave));
-    localStorage.setItem(REDACTION_ALLOW_KEY,JSON.stringify((state.allowHashes||[]).slice(0,2000)));
+    localStorage.setItem(REDACTION_ALLOW_KEY,JSON.stringify(allowToSave));
+    localStorage.setItem(REDACTION_PACKS_KEY,JSON.stringify(state.enabledPacks));
+    localStorage.setItem(REDACTION_PERSIST_KEY,'1');
     return{ok:true,truncated,error:''};
   }catch(err){
-    try{localStorage.removeItem(REDACTION_PERSIST_KEY);localStorage.removeItem(REDACTION_PACKS_KEY);localStorage.removeItem(REDACTION_TERMS_KEY);localStorage.removeItem(REDACTION_ALLOW_KEY);}catch{}
-    return{ok:false,truncated:false,error:err?.message||String(err)};
+    let restored=hadPrevious;
+    try{
+      for(const [k,oldVal]of backup){
+        if(oldVal===null)localStorage.removeItem(k);
+        else localStorage.setItem(k,oldVal);
+      }
+    }catch{restored=false;}
+    return{ok:false,truncated:false,hadPrevious,restored,error:err?.message||String(err)};
   }
 }
 function redactConversation(conv,style='standard',strict=false,options={}){const core=workerDomainCore();core.configure({lang:currentLang,labels:EN});return core.redactConversation(conv,style,strict,options);}
@@ -138,15 +155,19 @@ function redactionDialog(conv){
   const statusNode=el('div','redaction-status');statusNode.setAttribute('role','status');const actions=el('div','redaction-actions'),exportButton=button(t('确认安全导出'),'export','primary');exportButton.disabled=true;actions.append(button(t('取消'),'cancel'),exportButton);
   dialog.append(custom,statusNode,el('div','redaction-results'),el('p','redaction-note',t('规则扫描不等于匿名化；图片内容不做 OCR。安全 PDF 不嵌入原始附件图片。')),actions);if(host._closeAnim){try{host._closeAnim.cancel();}catch(e){}host._closeAnim=null;}backdrop.append(dialog);host.replaceChildren(backdrop);host.style.display='';
   const terms=host.querySelector('textarea'),status=host.querySelector('.redaction-status'),results=host.querySelector('.redaction-results'),confirm=host.querySelector('[data-action="export"]');
-  const syncStore=()=>{
+  const syncStore=(storeOpts={})=>{
     store.persist=persistLocal;
     store.enabledPacks=[...enabledPacks];
     store.importedTerms=[...importedTerms];
     store.allowHashes=[...allowHashes];
-    const saveRes=syncPersistedRedactionState(store);
+    const saveRes=syncPersistedRedactionState(store,{clearIfDisabled:storeOpts.explicitClear===true});
     if(!saveRes.ok){
-      persistLocal=false;store.persist=false;persistCb.checked=false;store.storageError=saveRes.error;
-      persistWarn.textContent='⚠️ '+t('本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。');
+      persistLocal=false;store.persist=false;persistCb.checked=false;
+      const msgKey=saveRes.hadPrevious
+        ?(saveRes.restored?'本地保存失败（浏览器存储配额不足或隐私模式限制）。已保留上次保存的词典，本次修改仅在当前会话生效。':'本地保存失败（浏览器存储配额不足或隐私模式限制），本地已保存的词典可能已丢失，请先导出备份后重试。')
+        :'本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。';
+      store.storageError=msgKey;
+      persistWarn.textContent='⚠️ '+t(msgKey);
       persistWarn.className='redaction-persist-warn is-error';
       persistWarn.hidden=false;
     }else if(persistLocal){
@@ -155,7 +176,7 @@ function redactionDialog(conv){
       persistWarn.className='redaction-persist-warn';
       persistWarn.hidden=false;
     }else{
-      persistWarn.textContent=store.storageError?('⚠️ '+t('本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。')):'';
+      persistWarn.textContent=store.storageError?('⚠️ '+t(store.storageError)):'';
       persistWarn.className='redaction-persist-warn'+(store.storageError?' is-error':'');
       persistWarn.hidden=!store.storageError;
     }
@@ -190,8 +211,8 @@ function redactionDialog(conv){
       if(!result.matches.length)findings.append(el('div','redaction-finding',t('未发现异常')));results.replaceChildren(summary,findings);confirm.disabled=!result.complete;
     }catch(error){if(closed||request!==version)return;if(generation!==dataWorkerGeneration){close(null);return;}status.textContent=error.name==='AbortError'?t('已取消：已选择更新的数据'):error.message;const retry=document.createElement('button');retry.className='export-button';retry.dataset.action='retry';retry.textContent=t('重新扫描');results.replaceChildren(retry);}
   };
-  const queue=(delay=0)=>{
-    syncStore();
+  const queue=(delay=0,storeOpts={})=>{
+    syncStore(storeOpts);
     const request=++version;clearTimeout(timer);lastScan=null;confirm.disabled=true;cancelFeature('task','preview');status.textContent=t('扫描中…');results.replaceChildren();
     const activePreset=!strict&&!includeContextCandidates&&!entropyDetection&&!enabledPacks.has('pii_personal')?'balanced':strict&&!includeContextCandidates&&entropyDetection&&!enabledPacks.has('pii_personal')?'logs':strict&&includeContextCandidates&&entropyDetection&&enabledPacks.has('pii_personal')?'archive':'';
     host.querySelectorAll('[data-preset]').forEach(b=>{const active=b.dataset.preset===activePreset;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
@@ -211,7 +232,7 @@ function redactionDialog(conv){
       queue(0);
     }catch(err){status.textContent=err.message;}
   });
-  persistCb.addEventListener('change',()=>{persistLocal=persistCb.checked;syncStore();});
+  persistCb.addEventListener('change',()=>{persistLocal=persistCb.checked;syncStore({explicitClear:!persistLocal});});
   const click=event=>{
     const button=event.target.closest('button');if(!button)return;if(generation!==dataWorkerGeneration){close(null);return;}
     if(button.dataset.preset){
@@ -238,7 +259,7 @@ function redactionDialog(conv){
       case 'clear-saved':
         persistLocal=false;persistCb.checked=false;importedTerms=[];allowHashes=[];store.storageError='';
         enabledPacks=new Set(packsMeta.filter(p=>p.defaultEnabled).map(p=>p.id));
-        queue(0);break;
+        queue(0,{explicitClear:true});break;
       case 'allow':{
         const key=button.dataset.allowKey;
         if(key&&!allowHashes.includes(key)){allowHashes=[...allowHashes,key];queue(0);}
