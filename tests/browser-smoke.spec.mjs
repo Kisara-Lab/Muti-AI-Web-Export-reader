@@ -43,7 +43,7 @@ test('folder import and core views',async({page})=>{
   await expect(page.locator('[data-attachment-media]')).toContainText(/自动匹配|Automatically matched/);
   const chooserPromise=page.waitForEvent('filechooser');await page.locator('[data-attachment-media] button').click();const chooser=await chooserPromise;await chooser.setFiles(path.join(fixtureDir,'synthetic-preview.svg'));
   await expect(page.locator('[data-attachment-media]')).toContainText(/手动绑定|Manually attached/);
-  expect(await page.evaluate(async()=>{const html=await preparePdfConversation(currentConv);return /attachment-preview[\s\S]*blob:/i.test(html);})).toBe(true);
+  expect(await page.evaluate(async()=>{const {html,cleanup}=await preparePdfConversation(currentConv);try{const box=document.createElement('div');box.innerHTML=html;return /^blob:/i.test(box.querySelector('.attachment-preview img')?.getAttribute('src')||'');}finally{cleanup();}})).toBe(true);
   await page.locator('#tree-mode-btn').click();await expect(page.locator('#tree-mode-btn')).toContainText(/完整|Full/);
   await page.locator('.tab-btn').nth(4).click();await page.locator('[data-analytics-view="overview"]').click();await page.waitForFunction(()=>document.querySelector('.word-cloud'));
   await expect(page.locator('#messages')).toContainText(/你的 AI 使用画像|Your AI usage profile/);
@@ -334,18 +334,20 @@ test('esc handles nullish values (#36) and preparePdfConversation restores Merma
       window.mermaid={initialize(cfg){calls.push(cfg);},async run(){}};
       mermaidInitializedTheme='dark';
     }
-    const html=await preparePdfConversation(currentConv);
+    const {html,cleanup}=await preparePdfConversation(currentConv);
     const expectedCfg=mermaidThemeConfig(true);
-    return {
-      firstTheme:calls[0]?.theme,
-      lastTheme:calls.at(-1)?.theme,
-      lastDarkMode:calls.at(-1)?.themeVariables?.darkMode,
-      expectedTheme:expectedCfg.theme,
-      expectedDarkMode:expectedCfg.themeVariables?.darkMode,
-      restoredTheme:mermaidInitializedTheme,
-      docTheme:document.documentElement.getAttribute('data-theme'),
-      hasMermaid:html.includes('mermaid')
-    };
+    try{
+      return {
+        firstTheme:calls[0]?.theme,
+        lastTheme:calls.at(-1)?.theme,
+        lastDarkMode:calls.at(-1)?.themeVariables?.darkMode,
+        expectedTheme:expectedCfg.theme,
+        expectedDarkMode:expectedCfg.themeVariables?.darkMode,
+        restoredTheme:mermaidInitializedTheme,
+        docTheme:document.documentElement.getAttribute('data-theme'),
+        hasMermaid:html.includes('mermaid')
+      };
+    }finally{cleanup();}
   });
   expect(mermaidRes.docTheme).toBe('dark');
   expect(mermaidRes.hasMermaid).toBe(true);
@@ -354,4 +356,80 @@ test('esc handles nullish values (#36) and preparePdfConversation restores Merma
   expect(mermaidRes.lastDarkMode).toBe(mermaidRes.expectedDarkMode);
   expect(mermaidRes.restoredTheme).toBe('dark');
   expect(errors).toEqual([]);
+});
+
+test('PDF export keeps its blob URLs alive for popup while isolating concurrent main-window FILESTORE/VISUALDOCS (#51, #52)',async({page,context})=>{
+  const pageErrors=[],consoleErrors=[];
+  page.on('pageerror',e=>pageErrors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')consoleErrors.push(m.text());});
+  await page.goto(pathToFileURL(path.join(root,'viewer.html')).href);
+  const res=await page.evaluate(async()=>{
+    const conv={
+      uuid:'pdf-blob-isolation',
+      name:'PDF Blob Isolation',
+      chat_messages:[
+        {uuid:'u1',sender:'human',created_at:'2026-06-01T10:00:00Z',content:[{type:'text',text:'generate assets'}]},
+        {uuid:'a1',parent_message_uuid:'u1',sender:'assistant',created_at:'2026-06-01T10:00:01Z',content:[
+          {type:'tool_use',id:'tv1',name:'show_widget',input:{widget_code:'<div id="vis">HTML_VISUAL_ALIVE</div>',title:'Inline HTML Visual'}},
+          {type:'tool_use',id:'tf1',name:'create_file',input:{path:'notes.txt',content:'Generated file text for download'}}
+        ]}
+      ]
+    };
+    await ingestData(JSON.stringify([conv]),[],null,[],{textContent:''});
+    await openConv('pdf-blob-isolation');
+
+    const pdfPromise=preparePdfConversation(currentConv);
+    const mainSideId=registerFile('main-side.txt','hello from main');
+    VISUALDOCS['conc_v']='<html><body>concurrent</body></html>';
+    MSGTEXT['conc_m']='main msg';
+    MSGMARKDOWN['conc_md']='main md';
+
+    const {html,cleanup}=await pdfPromise;
+    const blobs=[...html.matchAll(/blob:[^"'\s<>]+/g)].map(m=>m[0]);
+    const beforeCleanupOk=[];
+    for(const u of blobs){
+      try{beforeCleanupOk.push((await fetch(u)).ok);}catch{beforeCleanupOk.push(false);}
+    }
+    const concurrentAliveBefore=Boolean(FILESTORE[mainSideId]&&(await fetch(FILESTORE[mainSideId].url)).ok&&VISUALDOCS['conc_v']&&MSGTEXT['conc_m']&&MSGMARKDOWN['conc_md']);
+    cleanup();
+    const afterCleanupOk=[];
+    for(const u of blobs){
+      try{afterCleanupOk.push((await fetch(u)).ok);}catch{afterCleanupOk.push(false);}
+    }
+    const concurrentAliveAfter=Boolean(FILESTORE[mainSideId]&&(await fetch(FILESTORE[mainSideId].url)).ok&&VISUALDOCS['conc_v']&&MSGTEXT['conc_m']&&MSGMARKDOWN['conc_md']);
+    return {
+      blobCount:blobs.length,
+      hasLazyIframe:/<iframe\b[^>]*\bloading=/i.test(html),
+      beforeCleanupOk,
+      afterCleanupOk,
+      concurrentAliveBefore,
+      concurrentAliveAfter
+    };
+  });
+  expect(res.blobCount).toBeGreaterThanOrEqual(2);
+  expect(res.hasLazyIframe).toBe(false);
+  expect(res.beforeCleanupOk.every(Boolean)).toBe(true);
+  expect(res.afterCleanupOk.every(v=>v===false)).toBe(true);
+  expect(res.concurrentAliveBefore).toBe(true);
+  expect(res.concurrentAliveAfter).toBe(true);
+
+  const popupPromise=context.waitForEvent('page');
+  await page.evaluate(()=>{void exportPDF('normal');});
+  const popup=await popupPromise;
+  await expect(popup.locator('.pdf-conversation a.fbtn.primary')).toHaveCount(1);
+  await expect(popup.locator('.pdf-conversation iframe.vhtml')).toHaveCount(1);
+  const popupState=await popup.evaluate(async()=>{
+    const a=document.querySelector('.pdf-conversation a.fbtn.primary');
+    const frame=document.querySelector('.pdf-conversation iframe.vhtml');
+    const dlText=a?await fetch(a.href).then(r=>r.ok?r.text():''):'';
+    const iframeSrcText=frame?.src?await fetch(frame.src).then(r=>r.ok?r.text():''):'';
+    return {dlText,iframeSrcText,iframeSrc:frame?.src||''};
+  });
+  expect(popupState.dlText).toBe('Generated file text for download');
+  expect(popupState.iframeSrc).toMatch(/^blob:/);
+  expect(popupState.iframeSrcText).toContain('HTML_VISUAL_ALIVE');
+  await expect(popup.frameLocator('.pdf-conversation iframe.vhtml').locator('#vis')).toContainText('HTML_VISUAL_ALIVE');
+  await popup.close();
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors.filter(msg=>!msg.includes('URL scheme "blob" is not supported'))).toEqual([]);
 });
