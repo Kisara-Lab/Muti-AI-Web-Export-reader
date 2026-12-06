@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0tXNl1uFTlyN9uxlmXqbRjbA1MC9D1x7AF6BFVZjmgs=' 'sha256-tMIvewdj4Er6it91vRKx68b9zhu5Sxm35MV7o9YOuqs=' https://cdn.jsdelivr.net/npm/marked@18.0.11/lib/marked.umd.js https://unpkg.com/marked@18.0.11/lib/marked.umd.js https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js https://unpkg.com/jszip@3.10.1/dist/jszip.min.js https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.11.1/build/highlight.min.js https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.min.js https://unpkg.com/mermaid@12.2.0/dist/mermaid.min.js blob:; script-src-attr 'none'; style-src 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github.min.css https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css; img-src blob: data: https:; font-src data:; connect-src blob:; worker-src blob:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1yf3sW1BoIvUEaXKJ0vqMwiBd8okxmG7yvG8E5MmHUQ=' 'sha256-tMIvewdj4Er6it91vRKx68b9zhu5Sxm35MV7o9YOuqs=' https://cdn.jsdelivr.net/npm/marked@18.0.11/lib/marked.umd.js https://unpkg.com/marked@18.0.11/lib/marked.umd.js https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js https://unpkg.com/jszip@3.10.1/dist/jszip.min.js https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.11.1/build/highlight.min.js https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.min.js https://unpkg.com/mermaid@12.2.0/dist/mermaid.min.js blob:; script-src-attr 'none'; style-src 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github.min.css https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css; img-src blob: data: https:; font-src data:; connect-src blob:; worker-src blob:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="app-version" content="2.2.0">
@@ -617,6 +617,7 @@ input[type=file] { display: none; }
 .load-earlier-btn:hover { border-color:var(--accent); color:var(--text); }
 mark.cs { background:rgba(255,200,0,.45); color:inherit; border-radius:2px; padding:0 1px; }
 mark.cs.active { background:var(--accent); color:#fff; }
+pre mark.cs { padding:0; }
 /* ── Message copy button ── */
 .msgcopy { padding:1px 6px; background:none; border:1px solid transparent; border-radius:5px; color:var(--text3); font-size:11px; cursor:pointer; opacity:0; transition:opacity .15s; }
 .msg-wrap:hover .msgcopy { opacity:1; }
@@ -7802,7 +7803,7 @@ function kimiCliExportCore(){
     let latestPlanDisplay=null;
 
     if(hasNonSystemContext&&!hasRichWire){
-      let activeAssistant=null;
+      let activeAssistant=null,callSeq=0;
       const useById=new Map();
       const baseTs=logInfo?.createdAt||parseDate(stateObj.created_at||stateObj.createdAt)||'';
 
@@ -7858,7 +7859,7 @@ function kimiCliExportCore(){
           }
           for(const tc of list(rec.tool_calls)){
             const fnName=trim(tc?.function?.name||tc?.name||'tool');
-            const cid=trim(tc?.id||('tc_'+idx+'_'+Math.random().toString(36).slice(2,6)));
+            const cid=trim(tc?.id||('tc_'+idx+'_'+(callSeq++)));
             const argsObj=safeParseArgs(tc?.function?.arguments ?? tc?.arguments);
             if(fnName==='StrReplaceFile'&&typeof argsObj.old_str==='string'&&typeof argsObj.new_str==='string'&&!argsObj.patch){
               argsObj.patch=buildSimpleDiffFromStrings(string(argsObj.path||argsObj.file_path),argsObj.old_str,argsObj.new_str);
@@ -16130,7 +16131,8 @@ let CS={matches:[],idx:-1};
 function clearCSearchMarks(){
   CS={matches:[],idx:-1};
   document.querySelectorAll('#messages mark.cs').forEach(mk=>{
-    const p=mk.parentNode;p.replaceChild(document.createTextNode(mk.textContent),mk);p.normalize();
+    const p=mk.parentNode;if(!p)return;
+    p.replaceChild(document.createTextNode(mk.textContent),mk);p.normalize();
   });
   const cc=document.getElementById('csearch-count');if(cc)cc.textContent='';
 }
@@ -16144,32 +16146,89 @@ function cSearch(q){
   }
   const lq=q.toLowerCase();
   const container=document.getElementById('messages');
-  const walker=document.createTreeWalker(container,NodeFilter.SHOW_TEXT,{
-    acceptNode:n=>n.parentElement.closest('script,style,mark,pre')
-      ?NodeFilter.FILTER_REJECT
-      :(n.nodeValue.toLowerCase().includes(lq)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP)
-  });
-  const nodes=[];let n;while(n=walker.nextNode())nodes.push(n);
-  for(const node of nodes){
-    const text=node.nodeValue,low=text.toLowerCase();
-    const frag=document.createDocumentFragment();
-    let last=0,idx;
-    while((idx=low.indexOf(lq,last))>=0){
-      if(idx>last)frag.appendChild(document.createTextNode(text.slice(last,idx)));
-      const mk=document.createElement('mark');mk.className='cs';mk.textContent=text.slice(idx,idx+q.length);
-      frag.appendChild(mk);CS.matches.push(mk);last=idx+q.length;
+  const excludedSelector='script,style,mark,noscript,template,.code-block-header,.code-gutter';
+  const walker=document.createTreeWalker(container,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
+    acceptNode:n=>{
+      if(n.nodeType===1){
+        if(n.matches(excludedSelector))return NodeFilter.FILTER_REJECT;
+        return n.tagName==='PRE'?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP;
+      }
+      if(!n.parentElement||n.parentElement.closest(excludedSelector))return NodeFilter.FILTER_REJECT;
+      if(n.parentElement.closest('pre'))return NodeFilter.FILTER_SKIP;
+      return n.nodeValue.toLowerCase().includes(lq)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP;
     }
-    if(last<text.length)frag.appendChild(document.createTextNode(text.slice(last)));
-    node.parentNode.replaceChild(frag,node);
+  });
+  const targets=[];let n;while(n=walker.nextNode())targets.push(n);
+  for(const target of targets){
+    if(target.nodeType===3){
+      const text=target.nodeValue,low=text.toLowerCase();
+      const frag=document.createDocumentFragment();
+      let last=0,idx;
+      while((idx=low.indexOf(lq,last))>=0){
+        if(idx>last)frag.appendChild(document.createTextNode(text.slice(last,idx)));
+        const end=Math.min(text.length,idx+lq.length);
+        const mk=document.createElement('mark');mk.className='cs';mk.textContent=text.slice(idx,end);
+        frag.appendChild(mk);CS.matches.push(mk);last=end;
+      }
+      if(last<text.length)frag.appendChild(document.createTextNode(text.slice(last)));
+      target.parentNode.replaceChild(frag,target);
+    }else{
+      const preWalker=document.createTreeWalker(target,NodeFilter.SHOW_TEXT,{
+        acceptNode:tn=>(!tn.parentElement||tn.parentElement.closest('script,style,mark,noscript,template'))?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT
+      });
+      const preNodes=[];let tn,fullText='';
+      while(tn=preWalker.nextNode()){
+        const start=fullText.length;
+        fullText+=tn.nodeValue;
+        preNodes.push({node:tn,start,end:fullText.length});
+      }
+      if(!fullText)continue;
+      const low=fullText.toLowerCase(),spans=[];
+      let pos=0,idx;
+      while((idx=low.indexOf(lq,pos))>=0){
+        const end=Math.min(fullText.length,idx+lq.length);
+        if(end>idx)spans.push([idx,end]);
+        pos=end;
+      }
+      if(!spans.length)continue;
+      const groups=spans.map(()=>[]);
+      let si=0;
+      for(const {node,start,end}of preNodes){
+        while(si<spans.length&&spans[si][1]<=start)si++;
+        if(si>=spans.length||spans[si][0]>=end)continue;
+        const text=node.nodeValue,frag=document.createDocumentFragment();
+        let cur=0;
+        for(let k=si;k<spans.length&&spans[k][0]<end;k++){
+          const from=Math.max(0,spans[k][0]-start),to=Math.min(text.length,spans[k][1]-start);
+          if(to<=from)continue;
+          if(from>cur)frag.appendChild(document.createTextNode(text.slice(cur,from)));
+          const mk=document.createElement('mark');mk.className='cs';mk.textContent=text.slice(from,to);
+          frag.appendChild(mk);groups[k].push(mk);cur=to;
+        }
+        if(cur<text.length)frag.appendChild(document.createTextNode(text.slice(cur)));
+        node.parentNode.replaceChild(frag,node);
+      }
+      for(const g of groups)if(g.length)CS.matches.push(g.length===1?g[0]:g);
+    }
   }
   const cc=document.getElementById('csearch-count');
   if(CS.matches.length){CS.idx=0;activateCS();}
   else if(cc)cc.textContent='0 '+t('匹配');
 }
 function activateCS(){
-  CS.matches.forEach((m,i)=>m.classList.toggle('active',i===CS.idx));
-  const m=CS.matches[CS.idx];
-  if(m)m.scrollIntoView({block:'center',behavior:'smooth'});
+  CS.matches.forEach((m,i)=>{
+    const list=Array.isArray(m)?m:[m];
+    list.forEach(el=>el.classList.toggle('active',i===CS.idx));
+  });
+  const cur=CS.matches[CS.idx],m=Array.isArray(cur)?cur[0]:cur;
+  if(m){
+    const container=document.getElementById('messages');
+    for(let p=m.parentElement;p&&p!==container;p=p.parentElement){
+      if(p.style.display==='none')p.style.display='';
+      if(p.tagName==='DETAILS')p.open=true;
+    }
+    m.scrollIntoView({block:'center',behavior:'smooth'});
+  }
   const cc=document.getElementById('csearch-count');
   if(cc&&CS.matches.length)cc.textContent=(CS.idx+1)+' / '+CS.matches.length;
 }

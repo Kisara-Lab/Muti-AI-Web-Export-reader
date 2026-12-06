@@ -456,3 +456,51 @@ test('UI boot and preference toggles work when localStorage throws SecurityError
   expect(pageErrors).toEqual([]);
   await context.close();
 });
+
+test('in-conversation cSearch searches code blocks and collapsed tool JSON while still excluding script and style (#91)',async({page})=>{
+  const errors=await openViewer(page);
+  await page.evaluate(()=>{
+    currentConv={uuid:'inline-search',_readerBacked:false,chat_messages:[]};
+    messageRenderState={convUuid:'inline-search',linear:[],start:0};
+    document.getElementById('messages').innerHTML=''
+      +'<div class="msg-wrap"><p>说明文字</p>'
+      +'<div class="code-block"><div class="code-block-header"><span class="code-lang">js</span><button type="button" class="fbtn">MARKER_BTN</button></div>'
+      +'<div class="code-body"><div class="code-gutter">1</div><pre><code><span class="hljs-keyword">const</span> cfg = <span class="hljs-title function_">parseConfig</span>(<span class="hljs-string">"MARKER_TOKEN"</span>); // <span class="hljs-attr">"timeout"</span>: <span class="hljs-number">30</span></code></pre></div></div>'
+      +'<div class="tool-block"><div class="tool-body" style="display:none"><pre><code class="language-json">{"path":"/src/utils.ts"}</code></pre></div></div>'
+      +'<script>var SECRET_X=1;</script><style>.SECRET_CSS{color:red}</style>'
+      +'</div>';
+  });
+
+  await page.evaluate(()=>cSearch('MARKER_TOKEN'));
+  await expect(page.locator('#csearch-count')).toHaveText('1 / 1');
+  const codeHit=await page.evaluate(()=>({
+    count:CS.matches.length,
+    inStringSpan:!!document.querySelector('pre code .hljs-string mark.cs.active'),
+    btnMarks:document.querySelectorAll('.code-block-header mark.cs').length
+  }));
+  expect(codeHit).toEqual({count:1,inStringSpan:true,btnMarks:0});
+
+  await page.evaluate(()=>clearCSearchMarks());
+  expect(await page.locator('#messages mark.cs').count()).toBe(0);
+
+  await page.evaluate(()=>cSearch('"timeout": 30'));
+  await expect(page.locator('#csearch-count')).toHaveText('1 / 1');
+  const crossSpanText=await page.evaluate(()=>({
+    count:CS.matches.length,
+    combined:Array.from(document.querySelectorAll('#messages mark.cs.active')).map(el=>el.textContent).join('')
+  }));
+  expect(crossSpanText).toEqual({count:1,combined:'"timeout": 30'});
+
+  await page.evaluate(()=>cSearch('utils.ts'));
+  await expect(page.locator('#csearch-count')).toHaveText('1 / 1');
+  await expect(page.locator('#messages .tool-body')).toBeVisible();
+  await expect(page.locator('#messages .tool-body mark.cs.active')).toHaveText('utils.ts');
+
+  for(const hiddenToken of ['SECRET_X','SECRET_CSS','MARKER_BTN']){
+    await page.evaluate(q=>cSearch(q),hiddenToken);
+    expect(await page.evaluate(()=>CS.matches.length)).toBe(0);
+    await expect(page.locator('#csearch-count')).toContainText('0');
+  }
+
+  expect(errors).toEqual([]);
+});

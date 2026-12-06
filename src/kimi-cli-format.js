@@ -520,7 +520,7 @@ function kimiCliExportCore(){
     let latestPlanDisplay=null;
 
     if(hasNonSystemContext&&!hasRichWire){
-      let activeAssistant=null;
+      let activeAssistant=null,callSeq=0;
       const useById=new Map();
       const baseTs=logInfo?.createdAt||parseDate(stateObj.created_at||stateObj.createdAt)||'';
 
@@ -576,7 +576,7 @@ function kimiCliExportCore(){
           }
           for(const tc of list(rec.tool_calls)){
             const fnName=trim(tc?.function?.name||tc?.name||'tool');
-            const cid=trim(tc?.id||('tc_'+idx+'_'+Math.random().toString(36).slice(2,6)));
+            const cid=trim(tc?.id||('tc_'+idx+'_'+(callSeq++)));
             const argsObj=safeParseArgs(tc?.function?.arguments ?? tc?.arguments);
             if(fnName==='StrReplaceFile'&&typeof argsObj.old_str==='string'&&typeof argsObj.new_str==='string'&&!argsObj.patch){
               argsObj.patch=buildSimpleDiffFromStrings(string(argsObj.path||argsObj.file_path),argsObj.old_str,argsObj.new_str);

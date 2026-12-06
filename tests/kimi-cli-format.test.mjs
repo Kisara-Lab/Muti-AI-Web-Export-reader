@@ -218,3 +218,26 @@ test('Kimi format detection scans past line 40 and warns/recovers plain user-ass
   assert.equal(recovered.conversation.chat_messages.length,4);
   assert.ok(recovered.conversation.importWarnings.some(w=>w.startsWith('kimi_detect_failed:')));
 });
+
+test('Kimi CLI generates deterministic fallback tool_use IDs across repeated parses (#89)',async()=>{
+  const kimi=loadKimiCli();
+  const ctxText=[
+    {role:'user',content:'Run deterministic checks'},
+    {
+      role:'assistant',
+      content:[{type:'text',text:'Checking files'}],
+      tool_calls:[
+        {type:'function',function:{name:'ReadFile',arguments:JSON.stringify({path:'/workspace/det/a.txt'})}},
+        {id:'call_explicit_1',type:'function',function:{name:'Shell',arguments:JSON.stringify({command:'ls'})}},
+        {type:'function',function:{name:'WriteFile',arguments:JSON.stringify({path:'/workspace/det/b.txt',content:'ok'})}}
+      ]
+    },
+    {role:'tool',tool_call_id:'call_explicit_1',name:'Shell',content:'a.txt'},
+    {role:'_usage',usage:{input_other:10,output:5}}
+  ].map(o=>JSON.stringify(o)).join('\n');
+  const first=await kimi.parseSessionAsync(ctxText,{sessionId:'det-kimi-1',workDir:'/workspace/det'});
+  const second=await kimi.parseSessionAsync(ctxText,{sessionId:'det-kimi-1',workDir:'/workspace/det'});
+  assert.equal(JSON.stringify(first.conversation),JSON.stringify(second.conversation));
+  const toolUseIds=first.conversation.chat_messages.flatMap(m=>(m.content||[]).filter(b=>b.type==='tool_use').map(b=>b.id));
+  assert.deepEqual([...toolUseIds],['tc_1_0','call_explicit_1','tc_1_1']);
+});
