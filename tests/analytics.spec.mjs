@@ -249,6 +249,20 @@ test('empty or message-less archive overview shows placeholders instead of 00:00
   expect(zeroSummary).not.toContain('均衡使用型');
   expect(zeroSummary).toContain('—');
   expect(zeroSummary).not.toContain('00:00');
+
+  await load(page,[conversation('invalid-times',[message('bad-1','broken','')])]);
+  await openAnalytics(page);
+  await page.locator('[data-analytics-view="overview"]').click();
+  await page.waitForFunction(()=>!!document.querySelector('.analytics-page .insight-grid')&&analyticsResult?.messages===1);
+  const invalidRendered=await page.evaluate(()=>({
+    peakHour:analyticsResult?.peakHour,
+    insightText:document.querySelector('.analytics-page .insight-grid')?.textContent||''
+  }));
+  expect(invalidRendered.peakHour).toBeNull();
+  expect(invalidRendered.insightText).toContain('暂无可用记录');
+  expect(invalidRendered.insightText).not.toContain('均衡使用型');
+  expect(invalidRendered.insightText).toContain('—');
+  expect(invalidRendered.insightText).not.toContain('00:00');
 });
 
 test('drilldown reuses summaries across pages and invalidates every matching input',async({page})=>{

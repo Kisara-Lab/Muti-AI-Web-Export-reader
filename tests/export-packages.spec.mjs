@@ -176,4 +176,25 @@ test('nested ZIP archives with README and colliding conversations.json merge all
   }));
   expect(state.uuids).toEqual(['nested-a','nested-b']);
   expect(state.warnings.some(w=>w.startsWith('nested_zip_merged:2'))).toBe(true);
+
+  const outerGpt=new JSZip();
+  outerGpt.file('README.md','# Archive Index');
+  outerGpt.file('notes.jsonl','{"unrelated":true}\n');
+  const gptConvs=id=>[{id,title:'GPT '+id,create_time:1700000000,current_node:'n2',mapping:{n1:{id:'n1',parent:null,children:['n2'],message:null},n2:{id:'n2',parent:'n1',children:[],message:{id:'n2',author:{role:'assistant'},content:{content_type:'text',parts:['Answer '+id]}}}}}];
+  const subGptA=new JSZip();
+  subGptA.file('export_manifest.json',JSON.stringify({logical_files:{'conversations.json':{shard_count:1,files:['custom-shard-a.json']}}}));
+  subGptA.file('custom-shard-a.json',JSON.stringify(gptConvs('gpt-sub-a')));
+  const subGptB=new JSZip();
+  subGptB.file('export_manifest.json',JSON.stringify({logical_files:{'conversations.json':{shard_count:1,files:['custom-shard-b.json']}}}));
+  subGptB.file('custom-shard-b.json',JSON.stringify(gptConvs('gpt-sub-b')));
+  outerGpt.file('partA.zip',await subGptA.generateAsync({type:'nodebuffer'}));
+  outerGpt.file('partB.zip',await subGptB.generateAsync({type:'nodebuffer'}));
+  await setup(page);
+  await add(page,{name:'nested-gpt-manifests.zip',mimeType:'application/zip',buffer:await outerGpt.generateAsync({type:'nodebuffer'})},1);
+  const gptState=await page.evaluate(()=>({
+    uuids:allConvs.map(c=>c.uuid).sort(),
+    warnings:exportSession.packages[0]?.warnings||[]
+  }));
+  expect(gptState.uuids).toEqual(['gpt:gpt-sub-a','gpt:gpt-sub-b']);
+  expect(gptState.warnings.some(w=>w.startsWith('nested_zip_merged:2'))).toBe(true);
 });

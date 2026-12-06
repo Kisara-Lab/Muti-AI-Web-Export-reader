@@ -332,7 +332,7 @@ function* redactionSteps(conv,state,style,strict){
     else if(typeof value==='number'||typeof value==='bigint'){
       if(typeof value==='bigint'||Number.isFinite(value)){
         const keyName=String(key);
-        const isTimestampKey=/(?:^|_|-)(?:at|time|timestamp|ms|date|epoch|ts)$/i.test(keyName)||/^(?:created|updated|start|stop|thinking_start_time|thinking_end_time|duration_ms)$/i.test(keyName);
+        const isTimestampKey=/(?:^|_|-)(?:at|time|timestamp|ms|date|epoch|ts)$/i.test(keyName)||/[a-z](?:At|Time|Timestamp|Ms|Date|Epoch|Ts)$/.test(keyName)||/^(?:created|updated|start|stop|duration)$/i.test(keyName);
         if(!isTimestampKey){
           const source=String(value);
           if(source.length>=11||state.customTerms.length>0||state.importedTerms.length>0){

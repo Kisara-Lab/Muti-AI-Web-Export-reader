@@ -174,6 +174,8 @@ test('numeric and bigint sensitive scalars are scanned while preserving normal n
   const conv={
     name:'Numeric Redaction',
     created_at:1700000000,
+    createdAt:1700000000,
+    startTime:1746093620000,
     thinking_start_time:1746093620000,
     chat_messages:[
       {
@@ -204,11 +206,15 @@ test('numeric and bigint sensitive scalars are scanned while preserving normal n
   assert.equal(msg.extra.pinCode,884801);
   assert.equal(msg.create_time,1746093600000);
   assert.equal(result.conv.created_at,1700000000);
+  assert.equal(result.conv.createdAt,1700000000);
+  assert.equal(result.conv.startTime,1746093620000);
   assert.equal(result.conv.thinking_start_time,1746093620000);
   assert.equal(result.stats['银行卡号'],1);
   assert.equal(result.stats['手机号'],3);
   assert.equal(result.stats['身份证件'],1);
 
-  const customResult=core.redactConversation(conv,'standard',false,{customTerms:['884801']});
+  const customResult=core.redactConversation(conv,'standard',false,{customTerms:['884801','1700000000','1746093620000']});
   assert.equal(customResult.conv.chat_messages[0].extra.pinCode,'[REDACTED:自定义敏感词]');
+  assert.equal(customResult.conv.createdAt,1700000000);
+  assert.equal(customResult.conv.startTime,1746093620000);
 });

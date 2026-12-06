@@ -279,12 +279,23 @@ test('renderReaderWindow ignores stale errors and preserves messages with in-pla
   expect(activeState.preservedChildren).toBeGreaterThan(0);
   expect(activeState.hasRetryBtn).toBe(true);
 
+  await page.evaluate(()=>{
+    window.__retryWindowCount=0;
+    const origFeatureRequest=featureRequest;
+    featureRequest=async(kind,type,payload,progress)=>{
+      const res=await origFeatureRequest(kind,type,payload,progress);
+      if(kind==='reader'&&type==='window')window.__retryWindowCount++;
+      return res;
+    };
+    document.querySelector('#messages .msg-wrap')?.setAttribute('data-pre-retry','1');
+  });
   await page.locator('#messages .reader-error-notice button').click();
-  await page.waitForFunction(()=>document.querySelectorAll('#messages .reader-error-notice').length===0&&featureWorkers.has('reader')&&document.querySelectorAll('#messages > *').length>0);
+  await page.waitForFunction(()=>window.__retryWindowCount>=1&&!document.querySelector('#messages [data-pre-retry]')&&document.querySelectorAll('#messages .reader-error-notice').length===0&&featureWorkers.has('reader')&&document.querySelectorAll('#messages .msg-wrap').length===2);
   const recovered=await page.evaluate(()=>({
     openConvCalls:window.__openConvCalls,
+    retryWindowCount:window.__retryWindowCount,
     replaced:featureWorkers.get('reader')!==window.__previousReaderWorker,
     total:messageRenderState.total
   }));
-  expect(recovered).toEqual({openConvCalls:0,replaced:true,total:2});
+  expect(recovered).toEqual({openConvCalls:0,retryWindowCount:1,replaced:true,total:2});
 });

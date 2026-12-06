@@ -188,7 +188,7 @@ test('codex format handles modern PascalCase item_completed, runtime context wra
 
 test('codex keeps repeated identical user prompts while deduplicating forward and reverse mirrors (#81)',async()=>{
   const [{default:fs},{default:vm}]=await Promise.all([import('node:fs'),import('node:vm')]);
-  const ctx=vm.createContext({});
+  const ctx=vm.createContext({URL});
   vm.runInContext(fs.readFileSync(new URL('../src/codex-format.js',import.meta.url),'utf8'),ctx);
   const core=ctx.codexExportCore();
   const lines=[
@@ -213,7 +213,15 @@ test('codex keeps repeated identical user prompts while deduplicating forward an
     {timestamp:'2026-03-01T10:00:12Z',type:'event_msg',payload:{type:'user_message',message:'检查 Mirror 反向'}},
     {timestamp:'2026-03-01T10:00:12Z',type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'<environment_context>sync</environment_context>'}]}},
     {timestamp:'2026-03-01T10:00:12Z',type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'检查 Mirror 反向'}]}},
-    {timestamp:'2026-03-01T10:00:13Z',type:'event_msg',payload:{type:'agent_message',message:'反向完成'}}
+    {timestamp:'2026-03-01T10:00:13Z',type:'event_msg',payload:{type:'agent_message',message:'反向完成'}},
+    // Distinct non-empty recordIds with identical text across channels must NOT collapse
+    {timestamp:'2026-03-01T10:00:14Z',type:'response_item',payload:{id:'r-diff-1',type:'message',role:'user',content:[{type:'input_text',text:'同文案不同ID'}]}},
+    {timestamp:'2026-03-01T10:00:15Z',type:'event_msg',payload:{id:'e-diff-2',type:'user_message',message:'同文案不同ID'}},
+    {timestamp:'2026-03-01T10:00:16Z',type:'event_msg',payload:{type:'agent_message',message:'不同ID保留'}},
+    // Different image attachments with identical text across channels must NOT collapse
+    {timestamp:'2026-03-01T10:00:17Z',type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'看图'},{type:'input_image',image_url:'https://example.invalid/a.png'}]}},
+    {timestamp:'2026-03-01T10:00:18Z',type:'event_msg',payload:{type:'user_message',content:[{type:'input_text',text:'看图'},{type:'input_image',image_url:'https://example.invalid/b.png'}]}},
+    {timestamp:'2026-03-01T10:00:19Z',type:'event_msg',payload:{type:'agent_message',message:'两张图都收到'}}
   ].map(o=>JSON.stringify(o)).join('\n');
   const {conversation}=core.parseRolloutText(lines);
   const humanTexts=conversation.chat_messages
@@ -226,7 +234,11 @@ test('codex keeps repeated identical user prompts while deduplicating forward an
     '重跑上面那条',
     '重跑上面那条',
     '检查 Mirror 正向',
-    '检查 Mirror 反向'
+    '检查 Mirror 反向',
+    '同文案不同ID',
+    '同文案不同ID',
+    '看图',
+    '看图'
   ]);
 });
 

@@ -65,17 +65,55 @@ test('GenUI DIL keeps >32 cards in active conversation interactive and marks evi
   await page.waitForFunction(()=>allConvs.length===1);
   await page.evaluate(()=>openConv('gpt:dil-many'));
   await expect(page.locator('[data-gpt-program]')).toHaveCount(35);
-  const firstCard=page.locator('[data-gpt-program]').first();
+  const firstCard=page.locator('[data-gpt-program]').nth(0);
+  const secondCard=page.locator('[data-gpt-program]').nth(1);
+  const midCard=page.locator('[data-gpt-program]').nth(17);
+  const lastCard=page.locator('[data-gpt-program]').nth(34);
   await expect(firstCard).toContainText('Val:0');
   await firstCard.getByRole('button',{name:'Inc 0'}).click();
   await expect(firstCard).toContainText('Val:1');
+  await midCard.getByRole('button',{name:'Inc 17'}).click();
+  await expect(midCard).toContainText('Val:18');
+  await lastCard.getByRole('button',{name:'Inc 34'}).click();
+  await expect(lastCard).toContainText('Val:35');
+
+  const rerenderedFirstText=await page.evaluate(()=>{
+    const key=document.querySelector('[data-gpt-program]')?.dataset.gptProgram;
+    gptComponentStates.delete(key);
+    const entry=gptDilPrograms.get(key);
+    const scratch=document.createElement('div');
+    scratch.innerHTML=renderGptProgram({gptProgram:entry.program},JSON.parse(key)[2]);
+    return scratch.textContent||'';
+  });
+  expect(rerenderedFirstText).toContain('Val:1');
 
   await page.evaluate(()=>{
-    const key=document.querySelector('[data-gpt-program]')?.dataset.gptProgram;
-    gptDilPrograms.delete(key);
+    pruneGptDilPrograms(32,34);
   });
-  await firstCard.getByRole('button',{name:'Inc 0'}).click();
-  await expect(firstCard).toHaveAttribute('data-gpt-expired','1');
-  await expect(firstCard).toHaveAttribute('aria-disabled','true');
-  await expect(firstCard.locator('.gpt-dil-expired-badge')).toHaveCount(1);
+  await expect(secondCard).toHaveAttribute('data-gpt-expired','1');
+  await expect(secondCard).toHaveAttribute('aria-disabled','true');
+  await expect(secondCard.getByRole('button',{name:'Inc 1'})).toBeDisabled();
+  await expect(secondCard.locator('.gpt-dil-expired-badge')).toHaveCount(1);
+  await expect(firstCard).not.toHaveAttribute('data-gpt-expired','1');
+  await expect(midCard).not.toHaveAttribute('data-gpt-expired','1');
+  await expect(lastCard).not.toHaveAttribute('data-gpt-expired','1');
+
+  const preMountExpired=await page.evaluate(()=>{
+    const hosts=document.querySelectorAll('[data-gpt-program]');
+    const thirdKey=hosts[2].dataset.gptProgram;
+    const fourthKey=hosts[3].dataset.gptProgram;
+    const html=renderGptProgram({gptProgram:gptDilPrograms.get(thirdKey).program},JSON.parse(thirdKey)[2]);
+    renderGptProgram({gptProgram:gptDilPrograms.get(fourthKey).program},JSON.parse(fourthKey)[2]);
+    pruneGptDilPrograms(32,1);
+    const scratch=document.createElement('div');
+    scratch.innerHTML=html;
+    syncExpiredGptPrograms(scratch);
+    const mounted=scratch.querySelector('[data-gpt-program]');
+    return{
+      expired:mounted?.dataset.gptExpired,
+      badge:scratch.querySelectorAll('.gpt-dil-expired-badge').length,
+      disabled:mounted?.querySelector('button')?.disabled
+    };
+  });
+  expect(preMountExpired).toEqual({expired:'1',badge:1,disabled:true});
 });

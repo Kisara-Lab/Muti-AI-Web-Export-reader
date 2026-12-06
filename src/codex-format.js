@@ -319,9 +319,10 @@ function codexExportCore(){
 
     const recordHumanMessage=(ts,parts,plain,norm,hasImage,recordId,sourceKind)=>{
       if(recordId&&seenHumanRecordIds.has(recordId))return false;
-      if(norm&&lastHumanEcho&&lastHumanEcho.norm===norm&&!hasTurnAssistantOutput(currentTurn)&&!lastHumanEcho.sources.has(sourceKind)){
+      const imageSig=parts.filter(b=>b.type==='image').map(b=>b.url||b.data||b.file_name||'img').join('|');
+      if(norm&&lastHumanEcho&&lastHumanEcho.norm===norm&&lastHumanEcho.imageSig===imageSig&&(!recordId||!lastHumanEcho.recordId||recordId===lastHumanEcho.recordId)&&!hasTurnAssistantOutput(currentTurn)&&!lastHumanEcho.sources.has(sourceKind)){
         lastHumanEcho.sources.add(sourceKind);
-        if(recordId)seenHumanRecordIds.add(recordId);
+        if(recordId){seenHumanRecordIds.add(recordId);if(!lastHumanEcho.recordId)lastHumanEcho.recordId=recordId;}
         return false;
       }
       flushTurn();
@@ -332,7 +333,7 @@ function codexExportCore(){
       pushMessage('human',ts,parts,'');
       currentTurn=startNewTurn(ts,defaultModel);
       if(recordId)seenHumanRecordIds.add(recordId);
-      lastHumanEcho=norm?{norm,sources:new Set([sourceKind])}:null;
+      lastHumanEcho=norm?{norm,recordId,imageSig,sources:new Set([sourceKind])}:null;
       return true;
     };
 

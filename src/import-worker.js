@@ -97,7 +97,8 @@ function importWorkerMain(){
           }
           return currentFiles;
         };
-        const importWarnings=[],skippedFiles=[],degradedMetadata=[];
+        const importWarnings=[],skippedFiles=[],degradedMetadata=[],mergedManifestMaps=new Map();
+        const gpt=gptExportCore(),grok=typeof grokExportCore==='function'?grokExportCore():null,pplx=typeof perplexityExportCore==='function'?perplexityExportCore():null,codex=typeof codexExportCore==='function'?codexExportCore():null,claudeCode=typeof claudeCodeExportCore==='function'?claudeCodeExportCore():null,antigravity=typeof antigravityExportCore==='function'?antigravityExportCore():null,geminiCli=typeof geminiCliExportCore==='function'?geminiCliExportCore():null,kimiCli=typeof kimiCliExportCore==='function'?kimiCliExportCore():null;
         if(file){
           id=await packageFingerprint([{file}],current,request);
           if(packages.has(id))return{duplicate:true,id,filename:file.name};
@@ -106,7 +107,31 @@ function importWorkerMain(){
           let rawFiles=stripWrapperRoot(archive.files);
           const rawNames=Object.keys(rawFiles).filter(n=>!rawFiles[n].dir&&!n.startsWith('__MACOSX/'));
           const innerZips=rawNames.filter(n=>/\.zip$/i.test(n));
-          const hasTopPrimaryExport=rawNames.some(n=>!/\.zip$/i.test(n)&&(/(^|\/)(?:conversations(?:-\d+)?|memories|users|login_history|export_manifest)\.json$/i.test(n)||/(^|\/)projects\/[^/]+\.json$/i.test(n)||/\.jsonl$/i.test(n)));
+          let hasTopPrimaryExport=false;
+          if(innerZips.length){
+            if(rawNames.some(n=>!/\.zip$/i.test(n)&&/(^|\/)conversations(?:-\d+)?\.json$/i.test(n))){
+              hasTopPrimaryExport=true;
+            }else{
+              const topManifest=rawNames.find(n=>!/\.zip$/i.test(n)&&/(^|\/)export_manifest\.json$/i.test(n)&&!/(^|\/)sites\/export_manifest\.json$/i.test(n));
+              if(topManifest){
+                try{
+                  const m=parseJsonText(await rawFiles[topManifest].async('text'));
+                  const prefix=topManifest.includes('/')?topManifest.slice(0,topManifest.lastIndexOf('/')+1):'';
+                  const rel=prefix?rawNames.filter(e=>e.startsWith(prefix)).map(e=>e.slice(prefix.length)):rawNames;
+                  if(gpt.manifest(m,rel)?.length)hasTopPrimaryExport=true;
+                }catch{}
+              }
+            }
+            if(!hasTopPrimaryExport){
+              for(const n of rawNames.filter(p=>!/\.zip$/i.test(p)&&/\.jsonl$/i.test(p)).slice(0,20)){
+                if(/(?:^|\/)(?:context(?:_\d+)?|wire)\.jsonl$/i.test(n)){hasTopPrimaryExport=true;break;}
+                try{
+                  const sample=(await rawFiles[n].async('text')).slice(0,65536);
+                  if(codex?.isRolloutText(sample)||claudeCode?.isClaudeCodeText(sample)||antigravity?.isAntigravityTranscriptText(sample)||geminiCli?.isGeminiCliJsonlText(sample)||kimiCli?.isKimiContextJsonlText(sample)||kimiCli?.isKimiWireJsonlText(sample)){hasTopPrimaryExport=true;break;}
+                }catch{}
+              }
+            }
+          }
           if(!hasTopPrimaryExport&&innerZips.length){
             if(innerZips.length>32)throw new Error('ZIP archive contains too many nested ZIP files');
             const merged=Object.create(null);
@@ -122,22 +147,28 @@ function importWorkerMain(){
               usedEntries+=subStats.entries;usedBytes+=subStats.totalUncompressed;
               const subFiles=stripWrapperRoot(sub.files);
               const zipPrefix=zipName.replace(/\.zip$/i,'').replace(/^\/+|\/+$/g,'')||'part';
+              const subPathMap=new Map();
               for(const [k,v]of Object.entries(subFiles)){
                 if(v.dir||k.startsWith('__MACOSX/')||/\.zip$/i.test(k))continue;
+                let target=k;
                 if(innerZips.length>1&&/(^|\/)export_manifest\.json$/i.test(k)){
-                  let target=zipPrefix+'/'+k,suffixIdx=2;
+                  target=zipPrefix+'/'+k;let suffixIdx=2;
                   while(merged[target])target=zipPrefix+'-'+(suffixIdx++)+'/'+k;
-                  merged[target]=v;renamedCount++;continue;
+                  renamedCount++;
+                }else if(merged[k]){
+                  if(/(^|\/)conversations(?:-\d+)?\.json$/i.test(k)){
+                    const slash=k.lastIndexOf('/'),dir=slash>=0?k.slice(0,slash+1):'';
+                    do{target=dir+'conversations-'+(convShardSuffix++)+'.json';}while(merged[target]);
+                  }else{
+                    target=zipPrefix+'/'+k;let suffixIdx=2;
+                    while(merged[target])target=zipPrefix+'-'+(suffixIdx++)+'/'+k;
+                  }
+                  renamedCount++;
                 }
-                if(!merged[k]){merged[k]=v;continue;}
-                if(/(^|\/)conversations(?:-\d+)?\.json$/i.test(k)){
-                  const slash=k.lastIndexOf('/'),dir=slash>=0?k.slice(0,slash+1):'';
-                  let target;do{target=dir+'conversations-'+(convShardSuffix++)+'.json';}while(merged[target]);
-                  merged[target]=v;renamedCount++;
-                }else{
-                  let target=zipPrefix+'/'+k,suffixIdx=2;
-                  while(merged[target])target=zipPrefix+'-'+(suffixIdx++)+'/'+k;
-                  merged[target]=v;renamedCount++;
+                merged[target]=v;
+                subPathMap.set(k,target);
+                if(/(^|\/)export_manifest\.json$/i.test(k)&&!/(^|\/)sites\/export_manifest\.json$/i.test(k)){
+                  mergedManifestMaps.set(target,subPathMap);
                 }
               }
             }
@@ -159,7 +190,7 @@ function importWorkerMain(){
         }
         const entries=Object.keys(files).filter(n=>!files[n].dir&&!n.startsWith('__MACOSX/'));for(const name of entries){if(/^\/|^[A-Za-z]:/.test(name))throw new Error('Invalid export path');format.logicalPath(String(files[name].unsafeOriginalName||name).replace(/\\/g,'/').replace(/\/+/g,'/'));}
         let convs=entries.filter(n=>/(^|\/)conversations(?:-\d+)?\.json$/i.test(n)).sort((a,b)=>{const na=Number(/(\d+)\.json$/i.exec(a)?.[1]??-1),nb=Number(/(\d+)\.json$/i.exec(b)?.[1]??-1);return na-nb||a.localeCompare(b);});
-        const projects=[],memories=[],artifacts=[],users=[],logins=[],accounts=new Set(),mime=Object.create(null),resources=[],gpt=gptExportCore(),grok=typeof grokExportCore==='function'?grokExportCore():null,pplx=typeof perplexityExportCore==='function'?perplexityExportCore():null,codex=typeof codexExportCore==='function'?codexExportCore():null,claudeCode=typeof claudeCodeExportCore==='function'?claudeCodeExportCore():null,antigravity=typeof antigravityExportCore==='function'?antigravityExportCore():null,geminiCli=typeof geminiCliExportCore==='function'?geminiCliExportCore():null,kimiCli=typeof kimiCliExportCore==='function'?kimiCliExportCore():null;let legacyMemory=null,gptManifest=false,sawZst=false,agPbSkipped=0,kimiCredsSkipped=0;const designs=[],codexConvs=[],codexProjects=new Map(),ccMetaByPath=new Map(),agPbtxtTitles=new Map(),agHistoryMap=new Map(),agBundles=new Map(),geminiSlugCwd=new Map(),geminiDirRoot=new Map(),kimiWorkDirMap=new Map(),kimiPlans=new Map(),kimiBundles=new Map();let kimiFallbackWorkDir='',kimiConfigSafe={},kimiLogParsed=null;
+        const projects=[],memories=[],artifacts=[],users=[],logins=[],accounts=new Set(),mime=Object.create(null),resources=[];let legacyMemory=null,gptManifest=false,sawZst=false,agPbSkipped=0,kimiCredsSkipped=0;const designs=[],codexConvs=[],codexProjects=new Map(),ccMetaByPath=new Map(),agPbtxtTitles=new Map(),agHistoryMap=new Map(),agBundles=new Map(),geminiSlugCwd=new Map(),geminiDirRoot=new Map(),kimiWorkDirMap=new Map(),kimiPlans=new Map(),kimiBundles=new Map();let kimiFallbackWorkDir='',kimiConfigSafe={},kimiLogParsed=null;
         const getAgBundle=cid=>{if(!agBundles.has(cid))agBundles.set(cid,{conversationId:cid,fullTexts:[],compactTexts:[],fullPath:'',compactPath:'',artifacts:new Map(),urls:new Map(),images:[],resolved:new Map(),metadata:new Map()});return agBundles.get(cid);};
         const getKimiBundle=(key,workDirHash='',sessionId='',agentId='')=>{if(!kimiBundles.has(key))kimiBundles.set(key,{key,workDirHash,sessionId,agentId,path:'',contextText:'',rotatedContexts:[],wireText:'',stateObj:null,workDir:''});return kimiBundles.get(key);};
         const brainIdFromPath=p=>{
@@ -210,7 +241,25 @@ function importWorkerMain(){
             agPbSkipped++;
           }
         }
-        if(files['export_manifest.json']){const manifest=parseJsonText(await files['export_manifest.json'].async('text')),shards=gpt.manifest(manifest,entries);if(shards){convs=shards;gptManifest=true;}}
+        const manifestEntries=entries.filter(n=>/(^|\/)export_manifest\.json$/i.test(n)&&!/(^|\/)sites\/export_manifest\.json$/i.test(n));
+        const manifestShards=[];
+        for(const mName of manifestEntries){
+          const manifest=parseJsonText(await files[mName].async('text'));
+          if(mergedManifestMaps.has(mName)){
+            const subMap=mergedManifestMaps.get(mName);
+            const shards=gpt.manifest(manifest,[...subMap.keys()]);
+            if(shards)for(const p of shards)manifestShards.push(subMap.get(p));
+          }else{
+            const dirPrefix=mName.includes('/')?mName.slice(0,mName.lastIndexOf('/')+1):'';
+            const relEntries=dirPrefix?entries.filter(e=>e.startsWith(dirPrefix)).map(e=>e.slice(dirPrefix.length)):entries;
+            const shards=gpt.manifest(manifest,relEntries);
+            if(shards)for(const p of shards)manifestShards.push(dirPrefix+p);
+          }
+        }
+        if(manifestShards.length){
+          if(manifestEntries.length===1&&!mergedManifestMaps.size){convs=manifestShards;gptManifest=true;}
+          else{const mergedConvs=new Set(manifestShards);for(const c of convs)mergedConvs.add(c);convs=[...mergedConvs];gptManifest=true;}
+        }
         if(files['library_files.json']){
           const library=parseJsonText(await files['library_files.json'].async('text'));for(const item of Array.isArray(library)?library:[]){await check(current);const path=String(item.file_id||'')+'.dat';if(!files[path])continue;const declared=String(item.mime_type||''),header=await fileHeader(files[path]);const detected=detectMagicMime(header);mime[path]=detected||(/^(?:text\/plain|text\/markdown|application\/pdf|audio\/|image\/)/.test(declared)?declared==='text/plain'&&String(item.file_extension).toLowerCase()==='md'?'text/markdown':declared:'application/octet-stream');resources.push({packageId:id,path,name:String(item.file_name||path),mime:mime[path],fileId:String(item.file_id||''),altId:String(item.library_file_id||'')});}
         }

@@ -118,21 +118,34 @@ function gptExportStates(uuid) {
   return values;
 }
 
+function markGptProgramHostExpired(host) {
+  if (!host || host.dataset.gptSnapshot === '1') return;
+  host.dataset.gptExpired = '1';
+  host.setAttribute('aria-disabled', 'true');
+  for (const ctrl of host.querySelectorAll('[data-gpt-dil-event], [data-gpt-dil-reset]')) {
+    ctrl.disabled = true;
+  }
+  if (!host.querySelector('.gpt-dil-expired-badge')) {
+    const badge = document.createElement('span');
+    badge.className = 'gpt-card-badge gpt-dil-expired-badge';
+    badge.textContent = t('历史记录中不可执行');
+    host.prepend(badge);
+  }
+}
+
 function markGptProgramExpired(key) {
   if (!key) return;
   for (const host of document.querySelectorAll('[data-gpt-program]')) {
     if (host.dataset.gptProgram !== key) continue;
-    host.dataset.gptExpired = '1';
-    host.setAttribute('aria-disabled', 'true');
-    for (const ctrl of host.querySelectorAll('[data-gpt-dil-event], [data-gpt-dil-reset]')) {
-      ctrl.disabled = true;
-    }
-    if (!host.querySelector('.gpt-dil-expired-badge')) {
-      const badge = document.createElement('span');
-      badge.className = 'gpt-card-badge gpt-dil-expired-badge';
-      badge.textContent = t('历史记录中不可执行');
-      host.prepend(badge);
-    }
+    markGptProgramHostExpired(host);
+  }
+}
+
+function syncExpiredGptPrograms(root = document) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  for (const host of root.querySelectorAll('[data-gpt-program]')) {
+    if (host.dataset.gptSnapshot === '1' || host.dataset.gptExpired === '1') continue;
+    if (!gptDilPrograms.has(host.dataset.gptProgram)) markGptProgramHostExpired(host);
   }
 }
 
@@ -163,7 +176,8 @@ function pruneGptDilPrograms(softMax = 32, activeMax = 512) {
 function renderGptProgram(block, location = '') {
   const key = JSON.stringify([dataWorkerGeneration, currentConv?.uuid, location]);
   const cached = gptComponentState(key);
-  if (!cached.values) cached.values = structuredClone(block.gptProgram.initial);
+  const existing = gptDilPrograms.get(key);
+  if (!cached.values) cached.values = existing ? existing.state : structuredClone(block.gptProgram.initial);
   const program = block.gptProgram;
   if (program.snapshot) return buildGptProgram(key, program, {}).outerHTML;
   gptDilPrograms.delete(key);
@@ -178,6 +192,7 @@ function buildGptProgram(key, program, state) {
   const host = document.createElement('div');
   host.className = 'gpt-dil';
   host.dataset.gptProgram = key;
+  if (program.snapshot) host.dataset.gptSnapshot = '1';
   const mediaAllowed = gptRemoteResources && !program._redactedMedia && !gptStrictImgPolicy();
   const add = (parent, tag, text) => {
     const node = document.createElement(tag);
@@ -671,7 +686,7 @@ function handleGptDilEvent(event) {
   const host = target.closest('[data-gpt-program]');
   const entry = gptDilPrograms.get(host?.dataset.gptProgram);
   if (!entry) {
-    if (host) markGptProgramExpired(host.dataset.gptProgram);
+    if (host) markGptProgramHostExpired(host);
     return;
   }
   const kind = target.dataset.gptDilKind;
@@ -746,7 +761,7 @@ document.addEventListener('click', event => {
       entry.state = structuredClone(entry.program.initial);
       gptDilRefresh(host, entry);
     } else if (host) {
-      markGptProgramExpired(host.dataset.gptProgram);
+      markGptProgramHostExpired(host);
     }
     return;
   }
