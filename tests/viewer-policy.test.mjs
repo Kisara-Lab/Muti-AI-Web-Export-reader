@@ -80,8 +80,8 @@ test('online CSP disallows plaintext http: and pins exact script/style URLs (#61
   const styleSrc=online.split(';').find(d=>d.trim().startsWith('style-src '));
   assert.ok(imgSrc&&!imgSrc.includes('http:'));
   assert.ok(imgSrc.includes('https:'));
-  assert.ok(scriptSrc.includes('https://cdn.jsdelivr.net/npm/marked@18.0.11/lib/marked.umd.js'));
-  assert.ok(styleSrc.includes('https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github.min.css'));
+  assert.ok(scriptSrc.includes('https://cdn.jsdelivr.net/npm/marked@18.4.0/lib/marked.umd.js'));
+  assert.ok(styleSrc.includes('https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/github.min.css'));
   assert.ok(!/https:\/\/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)(?=[\s;])/.test(scriptSrc));
   assert.ok(!/https:\/\/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)(?=[\s;])/.test(styleSrc));
 });

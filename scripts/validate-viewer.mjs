@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
 import {viewerPolicy} from './viewer-policy.mjs';
 import {embedFeatures} from './build-worker-assets.mjs';
 
@@ -10,6 +11,19 @@ const core=fs.readFileSync('src/analysis-core.js','utf8').trim();
 const failures=[];
 const fail=m=>failures.push(m);
 if(embedFeatures(html).replace(/\r\n?/g,'\n')!==html.replace(/\r\n?/g,'\n'))fail('Embedded feature workers or libraries differ from their maintained sources');
+const cdnChecks=[
+  ['marked','node_modules/marked/lib/marked.umd.js',`https://cdn.jsdelivr.net/npm/marked@${pkg.devDependencies.marked}/lib/marked.umd.js`],
+  ['jszip','node_modules/jszip/dist/jszip.min.js',`https://cdn.jsdelivr.net/npm/jszip@${pkg.devDependencies.jszip}/dist/jszip.min.js`],
+  ['@highlightjs/cdn-assets','node_modules/@highlightjs/cdn-assets/highlight.min.js',`https://cdnjs.cloudflare.com/ajax/libs/highlight.js/${pkg.devDependencies['@highlightjs/cdn-assets']}/highlight.min.js`],
+  ['@highlightjs/cdn-assets (light CSS)','node_modules/@highlightjs/cdn-assets/styles/github.min.css',`https://cdnjs.cloudflare.com/ajax/libs/highlight.js/${pkg.devDependencies['@highlightjs/cdn-assets']}/styles/`],
+  ['@highlightjs/cdn-assets (dark CSS)','node_modules/@highlightjs/cdn-assets/styles/github-dark.min.css',`https://cdnjs.cloudflare.com/ajax/libs/highlight.js/${pkg.devDependencies['@highlightjs/cdn-assets']}/styles/`],
+  ['mermaid','node_modules/mermaid/dist/mermaid.min.js',`https://cdn.jsdelivr.net/npm/mermaid@${pkg.devDependencies.mermaid}/dist/mermaid.min.js`]
+];
+for(const [label,filePath,urlToken]of cdnChecks){
+  if(!html.includes(urlToken))fail(`Viewer CDN URL version out of sync for ${label}: expected ${urlToken}`);
+  const expectedSri='sha384-'+createHash('sha384').update(fs.readFileSync(filePath)).digest('base64');
+  if(!html.includes(expectedSri))fail(`Viewer SRI hash out of sync for ${label}: expected ${expectedSri}`);
+}
 if(!/<meta http-equiv="Content-Security-Policy" content="[^"]+">/.test(html))fail('Missing viewer content policy');
 const verMatch=html.match(/<meta name="app-version" content="([^"]+)">/);
 if(!verMatch||verMatch[1]!==pkg.version)fail(`Viewer app-version meta (${verMatch?.[1]||'missing'}) differs from package.json version (${pkg.version})`);
