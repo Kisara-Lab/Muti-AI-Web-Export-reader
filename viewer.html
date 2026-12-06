@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RIkZe0zL3V7of7opkfXfiuUQfmZqXxM+QFNpHH0ddtg=' 'sha256-tMIvewdj4Er6it91vRKx68b9zhu5Sxm35MV7o9YOuqs=' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com blob:; script-src-attr 'none'; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; img-src blob: data: https: http:; font-src data:; connect-src blob:; worker-src blob:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-29tghQKEzuC/txzXRKoDu9GupF/8oBbppNPyVx9mreo=' 'sha256-tMIvewdj4Er6it91vRKx68b9zhu5Sxm35MV7o9YOuqs=' https://cdn.jsdelivr.net/npm/marked@18.0.11/lib/marked.umd.js https://unpkg.com/marked@18.0.11/lib/marked.umd.js https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js https://unpkg.com/jszip@3.10.1/dist/jszip.min.js https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.11.1/build/highlight.min.js https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.min.js https://unpkg.com/mermaid@12.2.0/dist/mermaid.min.js blob:; script-src-attr 'none'; style-src 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github.min.css https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css; img-src blob: data: https:; font-src data:; connect-src blob:; worker-src blob:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="app-version" content="2.2.0">
@@ -2385,7 +2385,7 @@ function ensureMarked(){return loadOptionalScript('marked',['https://cdn.jsdeliv
 function ensureJSZip(){return loadOptionalScript('JSZip',['https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js','https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'],()=>typeof JSZip!=='undefined');}
 function ensureHighlight(){return loadOptionalScript('highlight.js',['https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js','https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.11.1/build/highlight.min.js'],()=>typeof hljs!=='undefined').then(ok=>{if(ok)ensureHighlightTheme();return ok;});}
 function ensureMermaid(){return loadOptionalScript('Mermaid',['https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.min.js','https://unpkg.com/mermaid@12.2.0/dist/mermaid.min.js'],()=>typeof mermaid!=='undefined');}
-function ensureHighlightTheme(){let link=document.getElementById('hljs-theme');if(!link){link=document.createElement('link');link.id='hljs-theme';link.rel='stylesheet';document.head.appendChild(link);}const dark=document.documentElement.getAttribute('data-theme')==='dark';link.href='https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/'+(dark?'github-dark':'github')+'.min.css';}
+function ensureHighlightTheme(){let link=document.getElementById('hljs-theme');if(!link){link=document.createElement('link');link.id='hljs-theme';link.rel='stylesheet';document.head.appendChild(link);}const dark=document.documentElement.getAttribute('data-theme')==='dark';link.href='https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/'+(dark?'github-dark':'github')+'.min.css';if(/^https:/i.test(link.href)){link.crossOrigin='anonymous';link.integrity=dark?'sha384-wH75j6z1lH97ZOpMOInqhgKzFkAInZPPSPlZpYKYTOqsaizPvhQZmAtLcPKXpLyH':'sha384-eFTL69TLRZTkNfYZOLM+G04821K1qZao/4QLJbet1pP4tcF+fdXq/9CdqAbWRl/L';}else{link.removeAttribute('integrity');link.removeAttribute('crossorigin');}}
 function warmMarkdownAfterList(){const run=()=>void ensureMarked();if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:1500});else setTimeout(run,250);}
 
 function mediaKey(name){return String(name||'').replace(/\\/g,'/').split('/').pop().normalize('NFKC').toLowerCase();}
@@ -2802,7 +2802,32 @@ function exportFormatCore(){
     const safeLang=String(lang||'').replace(/[^a-zA-Z0-9_+-]/g,'');
     return fence+safeLang+'\n'+body+(body&&!body.endsWith('\n')?'\n':body?'':'\n')+fence;
   }
-  return{sha256,downloadUrl,manifest,logicalPath,frontmatter,memory,memoryFiles,safeMarkdownUrl,escapeMarkdownText,escapeMarkdownHeading,formatMarkdownLink,formatMarkdownFence};
+  const ZIP_LIMITS={maxEntries:10000,maxTotalUncompressed:512*1024*1024,maxEntryUncompressed:256*1024*1024,maxRatio:100,ratioMinUncompressed:64*1024*1024};
+  function validateZipLimits(zipFiles,opts={}){
+    const maxEntries=opts.maxEntries??ZIP_LIMITS.maxEntries;
+    const maxTotalUncompressed=opts.maxTotalUncompressed??ZIP_LIMITS.maxTotalUncompressed;
+    const maxEntryUncompressed=opts.maxEntryUncompressed??ZIP_LIMITS.maxEntryUncompressed;
+    const maxRatio=opts.maxRatio??ZIP_LIMITS.maxRatio;
+    const ratioMinUncompressed=opts.ratioMinUncompressed??ZIP_LIMITS.ratioMinUncompressed;
+    let entryCount=0,totalUncompressed=0;
+    for(const [name,entry]of Object.entries(zipFiles||{})){
+      if(!entry||entry.dir||name.startsWith('__MACOSX/'))continue;
+      if(++entryCount>maxEntries)throw new Error('ZIP archive exceeds maximum entry limit ('+maxEntries+')');
+      const rawData=entry._data;
+      const uncompressedSize=Number(rawData?.uncompressedSize);
+      const compressedSize=Number(rawData?.compressedSize);
+      if(Number.isFinite(uncompressedSize)&&uncompressedSize>=0){
+        if(uncompressedSize>maxEntryUncompressed)throw new Error('ZIP entry exceeds uncompressed size limit: '+name);
+        totalUncompressed+=uncompressedSize;
+        if(totalUncompressed>maxTotalUncompressed)throw new Error('ZIP archive exceeds total uncompressed size limit');
+        if(uncompressedSize>=ratioMinUncompressed&&Number.isFinite(compressedSize)&&compressedSize>0&&(uncompressedSize/compressedSize)>maxRatio){
+          throw new Error('ZIP entry exceeds safe compression ratio: '+name);
+        }
+      }
+    }
+    return{entries:entryCount,totalUncompressed};
+  }
+  return{sha256,downloadUrl,manifest,logicalPath,frontmatter,memory,memoryFiles,safeMarkdownUrl,escapeMarkdownText,escapeMarkdownHeading,formatMarkdownLink,formatMarkdownFence,ZIP_LIMITS,validateZipLimits};
 }
 
 function gptDilCore(){
@@ -8260,17 +8285,56 @@ function redactionDictionaryCore(){
           return parseImportedDictionary(list);
         }catch{}
       }
+      const parseCsvCols=str=>{
+        const cols=[];let cur='',inQ=false;
+        for(let i=0;i<str.length;i++){
+          const ch=str[i];
+          if(inQ){
+            if(ch==='"'&&str[i+1]==='"'){cur+='"';i++;}
+            else if(ch==='"')inQ=false;
+            else cur+=ch;
+          }else if(ch==='"')inQ=true;
+          else if(ch===','){cols.push(cur.trim());cur='';}
+          else cur+=ch;
+        }
+        cols.push(cur.trim());
+        return cols;
+      };
+      const isCsvBool=s=>/^(?:1|true|yes|0|false|no|)$/i.test(String(s||'').trim());
+      const pushCsvParts=parts=>{
+        const term=(parts[0]||'').trim();
+        if(!term)return;
+        const label=((parts[1]||'').trim()||'导入密词').slice(0,40);
+        const caseSensitive=/^(?:1|true|yes)$/i.test((parts[2]||'').trim());
+        const wholeWord=/^(?:1|true|yes)$/i.test((parts[3]||'').trim());
+        entries.push({term,label,reason:'用户导入密词词典',caseSensitive,wholeWord,mode:'value'});
+      };
+      let hasCsvHeader=false;
       for(const rawLine of input.split(/\r?\n/)){
         const line=rawLine.trim();
         if(!line||line.startsWith('#')||line.startsWith('//'))continue;
-        if(line.includes(',')&&!line.startsWith('"')){
-          const parts=line.split(',');
-          const term=(parts[0]||'').trim();
+        const headerCols=parseCsvCols(line);
+        if(headerCols.length>=2&&/^term$/i.test(headerCols[0])&&/^label$/i.test(headerCols[1])){hasCsvHeader=true;continue;}
+        const qm=line.startsWith('"')?line.match(/^"((?:[^"]|"")*)"\s*(?:,(.*))?$/):null;
+        if(qm){
+          const term=qm[1].replace(/""/g,'"').trim();
           if(!term||/^term$/i.test(term))continue;
-          const label=(parts[1]||'').trim()||'导入密词';
-          const caseSensitive=/^(?:1|true|yes)$/i.test((parts[2]||'').trim());
-          const wholeWord=/^(?:1|true|yes)$/i.test((parts[3]||'').trim());
-          entries.push({term,label:label.slice(0,40),reason:'用户导入密词词典',caseSensitive,wholeWord,mode:'value'});
+          if(qm[2]!==undefined){
+            const rest=parseCsvCols(qm[2]);
+            pushCsvParts([term,...rest]);
+          }else{
+            entries.push({term,label:'导入密词',reason:'用户导入密词词典',caseSensitive:false,wholeWord:false,mode:'value'});
+          }
+        }else if(line.includes(',')&&!line.startsWith('"')){
+          const parts=parseCsvCols(line);
+          const structured=(hasCsvHeader&&parts.length>=2&&parts.length<=4&&(parts.length<3||isCsvBool(parts[2]))&&(parts.length<4||isCsvBool(parts[3])))
+            ||(parts.length>=3&&parts.length<=4&&isCsvBool(parts[2])&&(parts.length<4||isCsvBool(parts[3])));
+          if(structured){
+            if(/^term$/i.test(parts[0]))continue;
+            pushCsvParts(parts);
+          }else{
+            entries.push({term:line,label:'导入密词',reason:'用户导入密词词典',caseSensitive:false,wholeWord:false,mode:'value'});
+          }
         }else{
           entries.push({term:line,label:'导入密词',reason:'用户导入密词词典',caseSensitive:false,wholeWord:false,mode:'value'});
         }
@@ -8334,19 +8398,19 @@ function redactionRules(){
   const rules=[
     {label:'个人姓名',trigger:/(?:我(?:名)?叫|我的名字是|你可以叫我|(?:姓名|真实姓名|名字|联系人(?:姓名)?|收件人(?:姓名)?|收货人(?:姓名)?|寄件人|户主(?:姓名)?|开户人|持卡人(?:姓名)?|法定代表人|投保人|被保险人)[ \t]*(?:是|为|[:：])|\bmy name is[ \t]+|\b(?:contact|recipient|cardholder|full)[ _-]?name[ \t]*[:=][ \t]*)/giu,kind:'name',owned:/我|真实姓名|收件|收货|寄件|户主|开户人|持卡人|法定代表人|投保|被保险|\bmy name|\brecipient|\bcardholder/i},
     {label:'个人姓名',trigger:/(?:(?:我的)?导师是|\bmy supervisor is[ \t]+)/giu,kind:'supervisor',owned:/我的|\bmy /i},
-    {label:'详细地址',trigger:/(?:我住在|我的住址(?:是|为)|(?:收货|邮寄|寄送|家庭|户籍|现居|居住|通讯|办公)?地址[ \t]*(?:是|为|[:：])?[ \t]*|寄到|\bmy address is[ \t]+|\bsend it to[ \t]+|\b(?:shipping|mailing|home|billing)[ _-]?address[ \t]*[:=][ \t]*)/giu,kind:'address',owned:/我|my|收货|邮寄|寄送|寄到|send|shipping|mailing|home|billing/i},
+    {label:'详细地址',trigger:/(?:我住在|我的[ \t]*(?:(?:家庭|收货|邮寄|现居|居住|通讯|办公)?(?:住址|地址))[ \t]*(?:是|为|[:：])?[ \t]*|(?:收货|邮寄|寄送|家庭|户籍|现居|居住|通讯|办公)?地址[ \t]*(?:是|为|[:：])?[ \t]*|寄到|\bmy address is[ \t]+|\bsend it to[ \t]+|\b(?:shipping|mailing|home|billing)[ _-]?address[ \t]*[:=][ \t]*)/giu,kind:'address',owned:/我|my|收货|邮寄|寄送|寄到|send|shipping|mailing|home|billing/i},
     {label:'学校或单位',trigger:/(?:我在|目前就读于|我就读于|我的(?:公司|学校|单位)(?:是|为)|(?:公司|学校|单位)[ \t]*[:：][ \t]*|\bI (?:work|study) at[ \t]+|\bmy (?:company|school) is[ \t]+)/giu,kind:'organization',owned:/我|目前就读于|\bI |\bmy /i},
     {label:'社交账号',trigger:/(?:(?:我的[ \t]*)?(?:微信|QQ|Twitter|推特|社交账号|钉钉|飞书)[ \t]*(?:号|账号)?[ \t]*(?:是|为|[:：])[ \t]*|\bmy (?:wechat|twitter|social handle) is[ \t]+)/giu,kind:'social',owned:/我的|\bmy /i},
     {label:'凭据或令牌',trigger:/(?:登录(?:用的)?(?:密码|口令)(?:是|为|[:：])|临时口令(?:是|为|[:：])|\b(?:my )?(?:login password|temporary passphrase) is[ \t]+)/giu,kind:'secret',owned:/./},
     {label:'联系方式',trigger:/(?:联系我[ \t]*(?:用|请拨打|[:：])|\breach me at[ \t]+|\bcontact me at[ \t]+)/giu,kind:'contact',owned:/./}
   ];
-  const excluded=/(?:叫什么|怎么|如何|哪里|什么|是否|例如|示例|假设|教学|变量|函数|研究|学习|\b(?:what|where|how|example|suppose|variable|function|tutorial)\b)/i;
+  const excluded=/(?:叫什么|怎么|如何|哪里|什么|是否|例如|示例|假设|举例|教学|变量|函数|研究|学习|\b(?:what|where|which|how|example|suppose|variable|function|tutorial)\b)/i;
+  const examplePrefix=/(?:例如|示例|假设|举例|\b(?:example|suppose|tutorial)\b)/i;
   const titleNameRe=/(?:^|[^\p{Script=Han}]|[请找问给跟对向和与让叫在是从由])([赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜戚谢邹喻柏水窦章云苏潘葛奚范彭郎鲁韦昌马苗凤花方俞任袁柳鲍史唐费廉岑薛雷贺倪汤滕殷罗毕郝邬安常乐于时傅皮卞齐康伍余元卜顾孟平黄和穆萧尹姚邵湛汪祁毛禹狄米贝明臧计伏成戴谈宋茅庞熊纪舒屈项祝董梁杜阮蓝闵席季麻强贾路娄危江童颜郭梅盛林刁钟徐邱骆高夏蔡田樊胡凌霍虞万支柯昝管卢莫经房裘缪干解应宗丁宣邓郁单杭洪包诸左石崔吉钮龚程嵇邢滑裴陆荣翁荀羊於惠甄曲家封芮羿储靳汲邴糜松井段富巫乌焦巴弓牧隗山谷车侯宓蓬全郗班仰秋仲伊宫宁仇栾暴甘钭厉戎祖武符刘景詹束龙叶幸司韶郜黎蓟薄印宿白怀蒲邰从鄂索咸籍赖卓蔺屠蒙池乔阴郁胥能苍双闻莘党翟谭贡劳逄姬申扶堵冉宰郦雍郤璩桑桂濮牛寿通边扈燕冀郏浦尚农温别庄晏柴瞿阎充慕连茹习宦艾鱼容向古易慎戈廖庾终暨居衡步都耿满弘匡国文寇广禄阙东欧殳沃利蔚越夔隆师巩厍聂晁勾敖融冷訾辛阚那简饶空曾毋沙乜养鞠须丰巢关蒯相查后荆红游竺权逯盖益桓公][\p{Script=Han}]{0,2})(?=先生|女士|小姐|同学|老师|教授|医生|医师|律师)/gu;
   const commonTitleNotName=/^(?:这位|那位|一位|某位|各位|老|小|大|好|新|前|本|贵|我|你|他|她|我们|你们|他们|她们|大家|各位|什么|怎么|如果|因为|所以|但是|或者)/;
   function contextSpans(text,emit){
     for(const rule of rules){rule.trigger.lastIndex=0;for(const match of text.matchAll(rule.trigger)){
       const from=match.index+match[0].length+(text.slice(match.index+match[0].length).match(/^[ \t]*/)?.[0].length||0),tail=text.slice(from,from+160),prefix=text.slice(Math.max(0,match.index-160),match.index).split(/[\n。！？!?]/).pop();
-      if(/^[^\n。！？!?]{0,160}[？?]/.test(tail)||excluded.test(prefix)||excluded.test(tail.split(/[\n。！？!?,，;；]/)[0]||''))continue;
       let value=null;
       if(rule.kind==='name')value=tail.match(/^(?:[\p{Script=Han}]{2,4}(?=$|[\s，。！？,.;!?])|[A-Z][a-z]{1,29}(?: [A-Z][a-z]{1,29}){0,2}(?=$|[\s,.;!?]))/u)?.[0];
       if(rule.kind==='supervisor')value=tail.match(/^(?:[\p{Script=Han}]{2,4}?(?=教授|老师|[\s，。！？,.;!?]|$)|[A-Z][a-z]{1,29}(?: [A-Z][a-z]{1,29}){0,2}(?=$|[\s,.;!?]))/u)?.[0];
@@ -8357,7 +8421,16 @@ function redactionRules(){
       if(rule.kind==='secret')value=tail.match(/^(?:"([^"\r\n]{1,128})"|'([^'\r\n]{1,128})'|([^\s，。！？,;!?]{1,128}))/)?.[0];
       if(value&&/^(?:外卖|出租车|网约车|救护车|大家|朋友|同事|助手|机器人|anonymous|unknown|someone|somebody)$/i.test(value))value=null;
       if(value&&rule.kind==='organization'&&/^(?:某某|一家|一所|某个|这家|这所|那家|那所|some |a |the )/i.test(value))value=null;
-      if(value){const trimmed=value.trimEnd();emit({anchor:match.index,start:from,end:from+trimmed.length,label:rule.label,evidence:rule.owned.test(match[0])?'definite':'candidate',method:'context',reason:'语境句式与类别结构匹配'});}
+      if(!value)continue;
+      const trimmed=value.trimEnd();
+      if(!trimmed)continue;
+      const valueEnd=trimmed.length,qIndex=tail.search(/[？?]/);
+      if(qIndex!==-1&&qIndex<valueEnd)continue;
+      if(excluded.test(trimmed))continue;
+      const evidence=rule.owned.test(match[0])?'definite':'candidate';
+      if(examplePrefix.test(prefix))continue;
+      if(evidence==='candidate'&&(excluded.test(prefix)||excluded.test(tail.split(/[\n。！？!?,，;；]/)[0]||'')))continue;
+      emit({anchor:match.index,start:from,end:from+trimmed.length,label:rule.label,evidence,method:'context',reason:'语境句式与类别结构匹配'});
     }}
     for(const m of text.matchAll(titleNameRe)){
       const cand=m[1],start=m.index+m[0].length-cand.length;
@@ -8464,17 +8537,52 @@ const isHkidValid=value=>{const m=value.match(/^([A-Z]{1,2})(\d{6})\(([0-9A])\)$
 const isTwIdValid=value=>{const map={A:10,B:11,C:12,D:13,E:14,F:15,G:16,H:17,I:34,J:18,K:19,L:20,M:21,N:22,O:35,P:23,Q:24,R:25,S:26,T:27,U:28,V:29,W:32,X:30,Y:31,Z:33};const code=map[value[0]];if(!code)return false;let sum=Math.floor(code/10)+(code%10)*9;for(let i=1;i<=8;i++)sum+=Number(value[i])*(9-i);sum+=Number(value[9]);return sum%10===0;};
 const isVinValid=value=>{if(!/[A-Z]/.test(value)||!/\d/.test(value)||/^(\w)\1+$/.test(value))return false;const tr={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9};const w=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];let sum=0;for(let i=0;i<17;i++){const ch=value[i],v=ch>='0'&&ch<='9'?Number(ch):tr[ch];if(v===undefined)return false;sum+=v*w[i];}const r=sum%11;return(r===10?'X':String(r))===value[8];};
 const isIpv6Valid=value=>{const stripped=value.replace(/^\[|\](?::\d+)?$|\/\d+$/g,'');const parts=stripped.split(':');return stripped.includes('::')?!stripped.includes(':::')&&stripped.indexOf('::')===stripped.lastIndexOf('::')&&parts.filter(Boolean).length<8:parts.length===8&&parts.every(Boolean);};
+const isAuthHeaderTokenValid=value=>{
+  const m=/^(Bearer|Basic)\s+([A-Za-z0-9._~+\/-]+=*)$/.exec(String(value||''));
+  if(!m)return false;
+  const [,scheme,token]=m;
+  if(scheme==='Basic'){
+    if(token.length<8||!/^[A-Za-z0-9+/_-]+={0,2}$/.test(token))return false;
+    if(/=/.test(token))return true;
+    if(/[0-9+/_-]/.test(token)&&/[A-Za-z]/.test(token))return true;
+    if(/[A-Z]/.test(token)&&/[a-z]/.test(token)&&!/^[A-Z][a-z]+$/.test(token))return true;
+    return token.length>=16&&(/^(.)\1+$/.test(token)||!/^[a-z]+$/.test(token));
+  }
+  if(token.length>=16)return !(/^[a-z]+$/.test(token)&&/(?:tion|sion|ment|ness|able|ible|ing|ous|ity|ize|ise|ance|ence|ship|ally|ward|less)$/.test(token));
+  return token.length>=8&&/[0-9._~+\/-]/.test(token)&&!/^[a-z]+$/i.test(token);
+};
+const isHostPortValid=value=>{
+  const idx=String(value||'').lastIndexOf(':');
+  if(idx<=0)return false;
+  const host=value.slice(0,idx),port=Number(value.slice(idx+1));
+  if(host.toLowerCase()==='localhost'||host.includes('.'))return true;
+  return /^[a-z][a-z0-9]{1,31}(?:-[a-z0-9]{1,31})+$/.test(host)&&(port===80||port===443||port>=1024);
+};
+const isCnPlateValid=value=>{
+  const raw=String(value||''),hasDot=raw.includes('·'),clean=raw.replace('·',''),body=clean.slice(2);
+  if(/[IO]/.test(clean.slice(1)))return false;
+  if(body.length===5){
+    if(/[挂学警港澳]$/.test(body))return /\d/.test(body.slice(0,4));
+    return (body.match(/\d/g)||[]).length>=3;
+  }
+  if(body.length===6){
+    if(/^(?:[DF]\d{5}|\d{5}[DF])$/.test(body))return true;
+    return hasDot&&/^[DF][A-HJ-NP-Z0-9]\d{4}$/.test(body);
+  }
+  return false;
+};
 const SENSITIVE_PATTERNS=[
   ['内嵌二进制',/data:(?:image|audio|video|application)\/[\w.+-]+;base64,[A-Za-z0-9+/]+={0,2}/gi],
   ['私钥',/-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----|$)/g],
   ['认证凭据',/-----BEGIN (?:CERTIFICATE|PGP MESSAGE|X509 CRL)-----[\s\S]*?(?:-----END (?:CERTIFICATE|PGP MESSAGE|X509 CRL)-----|$)/g],
   ['认证凭据',/\b(?:ssh-(?:rsa|ed25519|dss)|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-[^\s]+) [A-Za-z0-9+/=]{32,}(?: [^\r\n<>"]+)?|\bSHA256:[A-Za-z0-9+/]{32,}={0,2}/g],
   ['API 密钥',/\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|LTAI[0-9A-Za-z]{12,22}|AKID[0-9A-Za-z]{16,36}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|npm_[A-Za-z0-9]{20,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}|hf_[A-Za-z0-9]{20,}|r8_[A-Za-z0-9]{20,}|gsk_[A-Za-z0-9]{20,}|csk-[A-Za-z0-9]{20,}|fw_[A-Za-z0-9]{20,}|lin_api_[A-Za-z0-9]{20,}|pypi-[A-Za-z0-9_-]{20,}|sbp_[A-Za-z0-9]{20,}|dckr_pat_[A-Za-z0-9_-]{16,}|nvapi-[A-Za-z0-9_-]{20,}|pplx-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|dop_v1_[a-f0-9]{20,}|shp(?:at|ca|pa|ss)_[a-f0-9]{20,}|whsec_[A-Za-z0-9]{20,}|re_[A-Za-z0-9_]{20,}|phc_[A-Za-z0-9]{20,}|sq0[a-z]{3}-[A-Za-z0-9_-]{20,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|(?:pk|sk)\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|hv[bs]\.[A-Za-z0-9_-]{20,}|dapi[a-f0-9]{32}|PMAK-[a-f0-9-]{24,}|ATATT3x[0-9A-Za-z_-]{16,}|gl(?:c|sa)_[A-Za-z0-9=_-]{20,}|ya29\.[0-9A-Za-z_-]{20,}|1\/\/[0-9A-Za-z_-]{20,})\b/g],
-  ['认证凭据',/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+\/-]+=*|AccountKey=[A-Za-z0-9+/=]{20,}|SharedAccessSignature=[^\s"'<>]+/gi],
+  ['认证凭据',/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+\/-]+=*/g,isAuthHeaderTokenValid],
+  ['认证凭据',/\b(?:AccountKey=[A-Za-z0-9+/=]{20,}|SharedAccessSignature=[^\s"'<>]+)/gi],
   ['JWT 令牌',/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g],
   ['Webhook 令牌',/https:\/\/(?:hooks\.slack\.com\/services\/[^\s"'<>]+|(?:discord\.com|discordapp\.com)\/api\/webhooks\/[^\s"'<>]+|api\.telegram\.org\/bot\d+:[A-Za-z0-9_-]+|open\.(?:feishu\.cn|larksuite\.com)\/open-apis\/bot\/v2\/hook\/[^\s"'<>]+|oapi\.dingtalk\.com\/robot\/send\?[^\s"'<>]*access_token=[^\s"'<>]+|qyapi\.weixin\.qq\.com\/cgi-bin\/webhook\/send\?[^\s"'<>]*key=[^\s"'<>]+)/gi],
   ['云资源标识',/\barn:aws(?:-cn|-us-gov)?:[a-z0-9-]+:[a-z0-9-]*:\d{12}:[^\s"'<>]+|\/subscriptions\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/resourceGroups\/[^\s"'<>]+)?/gi],
-  ['邮箱',/(?<![\w.+%-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?![\w.-])/gi],
+  ['邮箱',/(?<![\w.+%-])[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}(?![\w]|\.[A-Z0-9])/gi],
   ['手机号',/(?<!\d)(?:\+?86[- .]?)?1[3-9](?:[- .]?\d){9}(?!\d)/g],
   ['手机号',/(?<![\w\d])\+[1-9]\d{0,2}(?:[ .()-]?\d){7,12}(?!\d)/g],
   ['联系电话',/(?<!\d)0(?:10|2\d|[3-9]\d{2})-[1-9]\d{6,7}(?!\d)/g],
@@ -8497,7 +8605,7 @@ const SENSITIVE_PATTERNS=[
   ['银行卡有效期',/(?:有效期(?:至)?|\bexp(?:iry|iration)?(?:\s*date)?|\bvalid\s*thru)\s*[:=：]?\s*(?:0[1-9]|1[0-2])\s*[\/\-]\s*(?:\d{2}|\d{4})(?!\d)/gi],
   ['商户或订单标识',/(?:商户号|商户订单号|运单号|快递单号|物流单号|\b(?:mch_id|merchant_id|tracking[ _-]?(?:no|number)))\s*[:=：]?\s*[A-Z0-9_-]{8,32}(?![A-Z0-9_-])/gi],
   ['车架号',/(?<![A-Za-z0-9])[A-HJ-NPR-Z0-9]{17}(?![A-Za-z0-9])/g,isVinValid],
-  ['车牌号',/[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-Z](?:·?[A-Z0-9]{5}|·?[DF][A-Z0-9]{5}|·?[A-Z0-9]{4}[挂学警港澳])/g],
+  ['车牌号',/(?<![A-Za-z0-9])[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-HJ-NP-Z]·?(?:[A-HJ-NP-Z0-9]{5,6}|[A-HJ-NP-Z0-9]{4}[挂学警港澳])(?![A-Za-z0-9])/g,isCnPlateValid],
   ['设备标识',/(?<![\w:])(?:[\da-f]{2}[:-]){5}[\da-f]{2}(?![\w:])/gi,v=>!/^(?:00[:-]){5}00$|^(?:ff[:-]){5}ff$/i.test(v)],
   ['设备标识',/(?<![\w.])(?:[\da-f]{4}\.){2}[\da-f]{4}(?![\w.])/gi,v=>/[a-f]/i.test(v)&&!/^0{4}\.0{4}\.0{4}$/.test(v)],
   ['设备标识',/(?:IMEI|设备串号)\s*[:=：]?\s*\d{15}(?!\d)/gi,isLuhnValid],
@@ -8518,11 +8626,10 @@ const STRICT_SENSITIVE_PATTERNS=[
   ['主机与用户标识',/(?<=(?:^|\n)\[?)[A-Za-z0-9._-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+){0,2}(?=[:~\s\]][^\r\n]*[$#%])/g],
   ['网络地址',/(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\/(?:3[0-2]|[12]?\d)|:(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?(?![\w.])/g],
   ['网络地址',/(?:\[(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4}\](?::(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?|(?<![\w:])(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4}(?:\/(?:12[0-8]|1[01]\d|[1-9]?\d))?(?![\w:]))/gi,isIpv6Valid],
-  ['网络地址',/(?<![\w.-])(?:localhost|[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*):(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{1,3})\b(?![:\d])/g],
+  ['网络地址',/(?<![\w.-])(?:localhost|[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+|[a-z][a-z0-9]{1,31}(?:-[a-z0-9]{1,31})+):(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{1,3})\b(?![:\d])/g,isHostPortValid],
   ['网络端口',/(?:(?:监听|服务|开放|ssh|http|https|mysql|redis|代理|目标|源|转发|绑定)?端口(?:号)?|\b(?:listen(?:ing)?(?:[ _-]?on)?|targetPort|containerPort|hostPort|port)\b|\s--?p(?:ort)?)\s*[:=：\s]\s*(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3})(?::(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?(?!\d)/gi],
   ['设备标识',/(?<![\w:])(?:[\da-f]{2}[:-]){5}[\da-f]{2}(?![\w:])/gi],
   ['银行卡号',/(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g,value=>{const digits=value.replace(/\D/g,'');if(/^(\d)\1+$/.test(digits))return false;let sum=0;for(let i=digits.length-1,even=false;i>=0;i--,even=!even){let n=+digits[i];if(even&&(n*=2)>9)n-=9;sum+=n;}return sum%10===0;}],
-  ['车牌号',/[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-Z][·A-Z0-9][A-Z0-9]{4,5}/g],
   ['社交账号',/https?:\/\/(?:www\.)?(?:weibo\.com|twitter\.com|x\.com|facebook\.com|instagram\.com|tiktok\.com|douyin\.com|bilibili\.com|zhihu\.com|linkedin\.com|github\.com|reddit\.com|t\.me|discord\.gg|youtube\.com)\/[^\s<>"'）)\]}]+/gi],
   ['详细地址',/(?:[\u4e00-\u9fff]{2,20}(?:省|自治区|市|区|县|旗)){1,3}[\u4e00-\u9fffA-Za-z0-9-]{2,80}(?:街道|镇|乡|大道|路|街|巷|弄|胡同|里|村|社区|小区|花园|大厦|广场|园区|工业园|写字楼|号楼|栋|幢|座|单元|层|室|房|组)/g],
   ['详细地址',/[\u4e00-\u9fff]{2,40}(?:大道|路|街|巷|弄|胡同|小区|村)\d{1,5}(?:-\d{1,4})?[号弄](?:\d{1,3}(?:栋|幢|座|号楼|单元|层|室))*/g],
@@ -8548,9 +8655,29 @@ function shannonEntropy(str){
   for(const k in freq){const p=freq[k]/len;h-=p*Math.log2(p);}
   return h;
 }
+function dictionarySignature(dictionaryPacks,importedTerms){
+  const packs=Array.isArray(dictionaryPacks)?[...dictionaryPacks].sort():[];
+  const terms=Array.isArray(importedTerms)?importedTerms:[];
+  let h1=0x811c9dc5,h2=0x9e3779b9;
+  const mix=str=>{
+    for(let i=0;i<str.length;i++){
+      const code=str.charCodeAt(i);
+      h1^=code;h1=Math.imul(h1,0x01000193);
+      h2^=(code+i)&0xffff;h2=Math.imul(h2,0x85ebca6b);
+    }
+    h1^=0xff;h1=Math.imul(h1,0x01000193);
+    h2^=0xff;h2=Math.imul(h2,0x85ebca6b);
+  };
+  for(const p of packs)mix('P:'+p);
+  for(const item of terms){
+    if(typeof item==='string')mix('S:'+item);
+    else if(item&&typeof item==='object')mix('O:'+(item.term||'')+'\x00'+(item.label||'')+'\x00'+(item.caseSensitive?'1':'0')+(item.wholeWord?'1':'0')+'\x00'+(item.mode||''));
+  }
+  return packs.join(',')+'|'+terms.length+'|'+(h1>>>0).toString(36)+'_'+(h2>>>0).toString(36);
+}
 function compileDictionaryCached(dictionaryPacks,importedTerms){
   if(!dictCore)return null;
-  const sig=JSON.stringify([dictionaryPacks,importedTerms.length,importedTerms.slice(0,5),importedTerms.slice(-3)]);
+  const sig=dictionarySignature(dictionaryPacks,importedTerms);
   if(cachedDictSig===sig&&cachedDictCompiled)return cachedDictCompiled;
   cachedDictCompiled=dictCore.compile(dictionaryPacks,importedTerms);
   cachedDictSig=sig;
@@ -8563,7 +8690,7 @@ function redactionOptions(options={}){
   const defaultPacks=dictCore?dictCore.listPacks().filter(p=>p.defaultEnabled).map(p=>p.id):[];
   const dictionaryPacks=Array.isArray(options.dictionaryPacks)?[...new Set(options.dictionaryPacks.filter(s=>typeof s==='string'))].sort():defaultPacks.sort();
   const importedTerms=dictCore&&options.importedTerms?dictCore.parseImportedDictionary(options.importedTerms):[];
-  const allowHashes=Array.isArray(options.allowHashes)?[...new Set(options.allowHashes.filter(s=>typeof s==='string'))].slice(0,2000):[];
+  const allowHashes=Array.isArray(options.allowHashes)?[...new Set(options.allowHashes.filter(s=>typeof s==='string'))].slice(-2000):[];
   return{customTerms,includeContextCandidates:options.includeContextCandidates===true,customSimilarity:options.customSimilarity===true,dictionaryPacks,importedTerms,allowHashes,entropyDetection:options.entropyDetection===true};
 }
 function redactionState(options){
@@ -8575,7 +8702,7 @@ function redactionToken(label,value,style,state){
   if(style==='pseudonym'&&label!=='metadata'){if(!state.pseudonyms.has(value))state.pseudonyms.set(value,'[ID_'+(state.pseudonyms.size+1)+']');return state.pseudonyms.get(value);}
   return '[REDACTED:'+label+']';
 }
-function addRedactionFinding(state,label,value,path,reason){state.stats[label]=(state.stats[label]||0)+1;state.total++;if(state.matches.length<100)state.matches.push({label,path:path||'conversation',preview:'█'.repeat(Math.max(4,Math.min(12,String(value).length)))+' ('+String(value).length+')',reason,evidence:'definite',method:'rule',applied:true,allowKey:dictCore?dictCore.hashToken(value):''});}
+function addRedactionFinding(state,label,value,path,reason){state.stats[label]=(state.stats[label]||0)+1;state.total++;if(state.matches.length<100)state.matches.push({label,path:path||'conversation',preview:'█'.repeat(Math.max(4,Math.min(12,String(value).length)))+' ('+String(value).length+')',reason,evidence:'definite',method:'rule',applied:true,allowKey:dictCore&&label!=='内嵌二进制'?dictCore.hashToken(value):''});}
 function* redactText(text,state,path,style,strict=false){
   text=String(text??'');if(!text)return '';
   const spans=[];
@@ -8714,7 +8841,7 @@ function* redactionSteps(conv,state,style,strict){
         let k=entries[i];const safeKey=REDACTION_PATH_KEYS.has(k)?'.'+k:'[field]',p=Array.isArray(value)?path+'['+k+']':path+safeKey;
         if(!Array.isArray(value)&&!REDACTION_PATH_KEYS.has(k)&&!SECRET_KEY.test(k)){const replacement=yield* redactText(k,state,p,style,strict);if(replacement!==k){let renamed=replacement,n=1;while(Object.hasOwn(value,renamed))renamed=replacement+'_'+n++;Object.defineProperty(value,renamed,{value:value[k],writable:true,enumerable:true,configurable:true});delete value[k];k=renamed;}}
         const originalKey=entries[i],label=SECRET_KEY.test(originalKey)?'凭据或令牌':IDENTIFIER_KEY.test(originalKey)?(/device|fingerprint|did/i.test(originalKey)?'设备标识':/session|storage/i.test(originalKey)?'会话标识':'用户标识'):strict&&/^(?:email|phone|telephone|mobile|full_name|address|passport|ssn|account_id)$/i.test(originalKey)?'个人信息字段':null;
-        if(REDACTION_METADATA.has(originalKey)||label){const raw=typeof value[k]==='string'?value[k]:JSON.stringify(value[k]??'');if(raw&&raw!=='null'){if(!label)yield* redactText(raw,state,p,style,strict);addRedactionFinding(state,label||'metadata',raw,p,label?'敏感字段名与值同时出现':'安全导出会移除工具参数、路径或系统元数据');value[k]=redactionToken(label||'metadata',raw,style,state);}}
+        if(REDACTION_METADATA.has(originalKey)||label){const raw=typeof value[k]==='string'?value[k]:JSON.stringify(value[k]??'');if(raw&&raw!=='null'){const allowed=!!(state.allowHashSet.size&&dictCore&&state.allowHashSet.has(dictCore.hashToken(raw)));if(!allowed){if(!label)yield* redactText(raw,state,p,style,strict);addRedactionFinding(state,label||'metadata',raw,p,label?'敏感字段名与值同时出现':'安全导出会移除工具参数、路径或系统元数据');value[k]=redactionToken(label||'metadata',raw,style,state);}}}
         else stack.push({parent:value,key:k,path:p});
       }
     }
@@ -9249,7 +9376,7 @@ function parseMarkdownSafe(text){
   return copy;
 }
 
-return {get language(){return currentLang;},redactionOptions,redactionRuleVersion:REDACTION_RULE_VERSION,dictionaryPacks:()=>dictCore?dictCore.listPacks():[],parseImportedDictionary:input=>dictCore?dictCore.parseImportedDictionary(input):[],renderMarkdown:text=>parseMarkdownSafe(text),code:id=>codes.get(id)||'',clearCodes:()=>codes.clear(),parseDesignExports,configure(context={}){currentLang=context.lang||'zh';labels=context.labels||{};if(typeof marked!=='undefined')configureMarked();},tree,redactConversation,redactAsync,quality,behavior,markdown,prepare,searchFields,matches,safeParseRecord,formatToolUseMd,formatToolResultMd,escapeMdHeading,formatFence,mdLink,escapeMd,esc,escAttr,t,fmtTime,messageText};
+return {get language(){return currentLang;},dictionarySignature,redactionOptions,redactionRuleVersion:REDACTION_RULE_VERSION,dictionaryPacks:()=>dictCore?dictCore.listPacks():[],parseImportedDictionary:input=>dictCore?dictCore.parseImportedDictionary(input):[],renderMarkdown:text=>parseMarkdownSafe(text),code:id=>codes.get(id)||'',clearCodes:()=>codes.clear(),parseDesignExports,configure(context={}){currentLang=context.lang||'zh';labels=context.labels||{};if(typeof marked!=='undefined')configureMarked();},tree,redactConversation,redactAsync,quality,behavior,markdown,prepare,searchFields,matches,safeParseRecord,formatToolUseMd,formatToolResultMd,escapeMdHeading,formatFence,mdLink,escapeMd,esc,escAttr,t,fmtTime,messageText};
 }
 
 function featureWorkerRuntime(core,handler,options={}){
@@ -9311,7 +9438,7 @@ function taskWorkerMain(){
     if(type==='highlight'){await token.checkpoint();return{html:hljs.getLanguage(payload.language)?hljs.highlight(payload.code,{language:payload.language}).value:core.esc(payload.code)};}
     if(type==='behavior')return core.behavior(token.records(),()=>token.checkpoint({loaded:token.loadedRecords||0,total:token.totalRecords||0}));
     if(type==='preview'){
-      const options=core.redactionOptions(payload),key=JSON.stringify([token.generation,payload.uuid,core.language,payload.style,payload.strict,core.redactionRuleVersion,options.customTerms,options.includeContextCandidates,options.customSimilarity,options.dictionaryPacks,options.importedTerms.length,options.importedTerms.slice(0,3),options.allowHashes,options.entropyDetection,payload.gptStates]);
+      const options=core.redactionOptions(payload),dictSig=core.dictionarySignature(options.dictionaryPacks,options.importedTerms),key=JSON.stringify([token.generation,payload.uuid,core.language,payload.style,payload.strict,core.redactionRuleVersion,options.customTerms,options.includeContextCandidates,options.customSimilarity,dictSig,options.allowHashes,options.entropyDetection,payload.gptStates]);
       if(!payload.conversation&&cache.has(key)){const hit=cache.get(key);cache.delete(key);cache.set(key,hit);return hit;}
       const result=await core.redactAsync(await materialize(payload,token),payload.style||'standard',!!payload.strict,token.checkpoint,true,options);
       if(!payload.conversation){cache.set(key,result);while(cache.size>4)cache.delete(cache.keys().next().value);}
@@ -9437,7 +9564,7 @@ function importWorkerMain(){
       return rpc('ingestEnd');
     }
     await new Promise((resolve,reject)=>{
-      const stream=entry.internalStream('uint8array');let chunks=[],bytes=0,queued=0,ended=false,chain=Promise.resolve();
+      const stream=entry.internalStream('uint8array');let chunks=[],bytes=0,queued=0,ended=false,decompressedBytes=0,chain=Promise.resolve();
       const flush=percent=>{
         if(!bytes)return;const buffer=new Uint8Array(bytes);let at=0;for(const chunk of chunks){buffer.set(chunk,at);at+=chunk.length;}chunks=[];bytes=0;queued++;stream.pause();
         // Pako may emit several output chunks before a compressed input chunk finishes, even after pause.
@@ -9446,6 +9573,8 @@ function importWorkerMain(){
       };
       stream.on('data',(chunk,metadata)=>{
         if(current!==operation){stream.pause();reject(Object.assign(new Error('Canceled'),{canceled:true}));return;}
+        decompressedBytes+=chunk.byteLength;
+        if(decompressedBytes>format.ZIP_LIMITS.maxEntryUncompressed){stream.pause();reject(new Error('ZIP entry exceeds uncompressed size limit'));return;}
         for(let offset=0;offset<chunk.byteLength;){const size=Math.min(chunk.byteLength-offset,4*1024*1024-bytes);chunks.push(chunk.subarray(offset,offset+size));bytes+=size;offset+=size;if(bytes===4*1024*1024)flush(metadata.percent);}
       });
       stream.on('error',reject);stream.on('end',()=>{ended=true;flush(100);chain.then(resolve,reject);});stream.resume();
@@ -9512,17 +9641,25 @@ function importWorkerMain(){
           id=await packageFingerprint([{file}],current,request);
           if(packages.has(id))return{duplicate:true,id,filename:file.name};
           const archive=await JSZip.loadAsync(file);
+          const topStats=format.validateZipLimits(archive.files);
           let rawFiles=stripWrapperRoot(archive.files);
           const rawNames=Object.keys(rawFiles).filter(n=>!rawFiles[n].dir&&!n.startsWith('__MACOSX/'));
           const innerZips=rawNames.filter(n=>/\.zip$/i.test(n));
           const hasTopExport=rawNames.some(n=>/\.(?:json|jsonl|md)$/i.test(n));
           if(!hasTopExport&&innerZips.length){
+            if(innerZips.length>32)throw new Error('ZIP archive contains too many nested ZIP files');
             const merged=Object.create(null);
-            for(const zipName of innerZips.slice(0,32)){
+            let usedEntries=topStats.entries,usedBytes=topStats.totalUncompressed;
+            for(const zipName of innerZips){
               await check(current);
               const sub=await JSZip.loadAsync(await rawFiles[zipName].async('arraybuffer'));
+              const subStats=format.validateZipLimits(sub.files,{
+                maxEntries:Math.max(0,format.ZIP_LIMITS.maxEntries-usedEntries),
+                maxTotalUncompressed:Math.max(0,format.ZIP_LIMITS.maxTotalUncompressed-usedBytes)
+              });
+              usedEntries+=subStats.entries;usedBytes+=subStats.totalUncompressed;
               const subFiles=stripWrapperRoot(sub.files);
-              for(const [k,v]of Object.entries(subFiles)){if(!v.dir&&!k.startsWith('__MACOSX/')&&!merged[k])merged[k]=v;}
+              for(const [k,v]of Object.entries(subFiles)){if(!v.dir&&!k.startsWith('__MACOSX/')&&!/\.zip$/i.test(k)&&!merged[k])merged[k]=v;}
             }
             rawFiles=merged;
           }
@@ -9682,6 +9819,7 @@ function importWorkerMain(){
             try{
               const wbBuf=files[name].file?await files[name].file.arrayBuffer():await files[name].async('arraybuffer');
               const wbZip=await JSZip.loadAsync(wbBuf);
+              format.validateZipLimits(wbZip.files,{maxEntries:500,maxTotalUncompressed:64*1024*1024,maxEntryUncompressed:32*1024*1024,ratioMinUncompressed:16*1024*1024});
               const workbookXml=wbZip.files['xl/workbook.xml']?await wbZip.files['xl/workbook.xml'].async('text'):'';
               const relsXml=wbZip.files['xl/_rels/workbook.xml.rels']?await wbZip.files['xl/_rels/workbook.xml.rels'].async('text'):'';
               const sharedStringsXml=wbZip.files['xl/sharedStrings.xml']?await wbZip.files['xl/sharedStrings.xml'].async('text'):'';
@@ -9691,7 +9829,7 @@ function importWorkerMain(){
               }
               const parsedWb=pplx.parseWorkbook({workbookXml,relsXml,sharedStringsXml,sheets});
               users.push(...parsedWb.users);projects.push(...parsedWb.projects);for(const acc of parsedWb.accounts)accounts.add(acc);
-            }catch{}
+            }catch(error){if(/ZIP .* limit|safe compression ratio|too many nested/i.test(error?.message||''))throw error;}
             continue;
           }
           if(/\.jsonl\.zst$/i.test(name)){sawZst=true;continue;}
@@ -9877,6 +10015,7 @@ function importWorkerMain(){
       }
       if(request.type!=='open')throw new Error('Unknown import request');
       zip=await JSZip.loadAsync(request.payload.file);await check(current);
+      format.validateZipLimits(zip.files);
       const entries=Object.keys(zip.files).filter(name=>!name.startsWith('__MACOSX/')&&!zip.files[name].dir);
       const conv=entries.find(name=>/(^|\/)conversations\.json$/i.test(name)),memory=entries.find(name=>/(^|\/)memories\.json$/i.test(name));
       const projects=entries.filter(name=>/(^|\/)projects\/[^/]+\.json$/i.test(name)),known=new Set([conv,memory,...projects]),designs=entries.filter(name=>/\.json$/i.test(name)&&!known.has(name));
@@ -10211,13 +10350,16 @@ Object.assign(EN,{
   '本地保存词典与白名单（默认纯临时；开启后词条将明文存于本浏览器 localStorage）':'Persist dictionary & allowlist (ephemeral by default; imported terms are stored in plaintext in browser localStorage)',
   '提示：导入词条以明文保存在本浏览器 localStorage 中（上限 {max} 条），共用设备请在使用后点击「一键清空本地缓存」。':'Notice: imported terms are stored in plaintext in this browser\'s localStorage (cap: {max}); click "Clear saved data" before leaving a shared device.',
   '（已仅保存前 {max} 条）':' (saved first {max} terms only)',
-  '本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。':'Failed to persist locally (storage quota exceeded or private browsing); dictionary remains session-only.'
+  '本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。':'Failed to persist locally (storage quota exceeded or private browsing); dictionary remains session-only.',
+  '本地保存失败（浏览器存储配额不足或隐私模式限制）。已保留上次保存的词典，本次修改仅在当前会话生效。':'Failed to persist locally (storage quota exceeded or private browsing). Previously saved dictionary was preserved; current changes apply to this session only.',
+  '本地保存失败（浏览器存储配额不足或隐私模式限制），本地已保存的词典可能已丢失，请先导出备份后重试。':'Failed to persist locally (storage quota exceeded or private browsing); previously saved dictionary may have been lost. Export a backup before retrying.'
 });
 const REDACTION_PERSIST_KEY='cv-redaction-persist';
 const REDACTION_PACKS_KEY='cv-redaction-dict-packs';
 const REDACTION_TERMS_KEY='cv-redaction-dict-terms';
 const REDACTION_ALLOW_KEY='cv-redaction-allow-hashes';
 const MAX_PERSISTED_TERMS=2000;
+const MAX_PERSISTED_ALLOW=2000;
 let sessionRedactionState=null;
 function getSessionRedactionState(core){
   const packs=core.dictionaryPacks();
@@ -10232,33 +10374,46 @@ function getSessionRedactionState(core){
       const savedTerms=JSON.parse(localStorage.getItem(REDACTION_TERMS_KEY)||'null');
       if(Array.isArray(savedTerms))importedTerms=core.parseImportedDictionary(savedTerms).slice(0,MAX_PERSISTED_TERMS);
       const savedAllow=JSON.parse(localStorage.getItem(REDACTION_ALLOW_KEY)||'null');
-      if(Array.isArray(savedAllow))allowHashes=savedAllow.filter(s=>typeof s==='string').slice(0,2000);
+      if(Array.isArray(savedAllow))allowHashes=savedAllow.filter(s=>typeof s==='string').slice(-MAX_PERSISTED_ALLOW);
     }
   }catch(err){persist=false;storageError=err?.message||String(err);}
   sessionRedactionState={persist,enabledPacks,importedTerms,allowHashes,storageError};
   return sessionRedactionState;
 }
-function syncPersistedRedactionState(state){
+function syncPersistedRedactionState(state,opts={}){
+  const keys=[REDACTION_PERSIST_KEY,REDACTION_PACKS_KEY,REDACTION_TERMS_KEY,REDACTION_ALLOW_KEY];
   if(!state.persist){
+    if(opts.clearIfDisabled===false)return{ok:true,truncated:false,error:''};
     try{
-      localStorage.removeItem(REDACTION_PERSIST_KEY);
-      localStorage.removeItem(REDACTION_PACKS_KEY);
-      localStorage.removeItem(REDACTION_TERMS_KEY);
-      localStorage.removeItem(REDACTION_ALLOW_KEY);
+      for(const k of keys)localStorage.removeItem(k);
       return{ok:true,truncated:false,error:''};
-    }catch(err){return{ok:false,truncated:false,error:err?.message||String(err)};}
+    }catch(err){return{ok:false,truncated:false,hadPrevious:false,restored:false,error:err?.message||String(err)};}
   }
-  const toSave=Array.isArray(state.importedTerms)?state.importedTerms.slice(0,MAX_PERSISTED_TERMS):[];
-  const truncated=Array.isArray(state.importedTerms)&&state.importedTerms.length>MAX_PERSISTED_TERMS;
+  const rawTerms=Array.isArray(state.importedTerms)?state.importedTerms:[];
+  const rawAllow=Array.isArray(state.allowHashes)?state.allowHashes:[];
+  const toSave=rawTerms.slice(0,MAX_PERSISTED_TERMS);
+  const allowToSave=rawAllow.slice(-MAX_PERSISTED_ALLOW);
+  const truncated=rawTerms.length>MAX_PERSISTED_TERMS||rawAllow.length>MAX_PERSISTED_ALLOW;
+  let backup=null,hadPrevious=false;
   try{
-    localStorage.setItem(REDACTION_PERSIST_KEY,'1');
-    localStorage.setItem(REDACTION_PACKS_KEY,JSON.stringify(state.enabledPacks));
+    backup=new Map(keys.map(k=>[k,localStorage.getItem(k)]));
+    hadPrevious=[...backup.values()].some(v=>v!==null);
+  }catch{backup=new Map();}
+  try{
+    if(backup.get(REDACTION_TERMS_KEY)!==null)localStorage.removeItem(REDACTION_TERMS_KEY);
     localStorage.setItem(REDACTION_TERMS_KEY,JSON.stringify(toSave));
-    localStorage.setItem(REDACTION_ALLOW_KEY,JSON.stringify((state.allowHashes||[]).slice(0,2000)));
+    localStorage.setItem(REDACTION_ALLOW_KEY,JSON.stringify(allowToSave));
+    localStorage.setItem(REDACTION_PACKS_KEY,JSON.stringify(state.enabledPacks));
+    localStorage.setItem(REDACTION_PERSIST_KEY,'1');
     return{ok:true,truncated,error:''};
   }catch(err){
-    try{localStorage.removeItem(REDACTION_PERSIST_KEY);localStorage.removeItem(REDACTION_PACKS_KEY);localStorage.removeItem(REDACTION_TERMS_KEY);localStorage.removeItem(REDACTION_ALLOW_KEY);}catch{}
-    return{ok:false,truncated:false,error:err?.message||String(err)};
+    let restored=hadPrevious;
+    for(const k of keys){try{localStorage.removeItem(k);}catch{}}
+    for(const [k,oldVal]of backup){
+      if(oldVal===null)continue;
+      try{localStorage.setItem(k,oldVal);}catch{restored=false;}
+    }
+    return{ok:false,truncated:false,hadPrevious,restored,error:err?.message||String(err)};
   }
 }
 function redactConversation(conv,style='standard',strict=false,options={}){const core=workerDomainCore();core.configure({lang:currentLang,labels:EN});return core.redactConversation(conv,style,strict,options);}
@@ -10314,15 +10469,19 @@ function redactionDialog(conv){
   const statusNode=el('div','redaction-status');statusNode.setAttribute('role','status');const actions=el('div','redaction-actions'),exportButton=button(t('确认安全导出'),'export','primary');exportButton.disabled=true;actions.append(button(t('取消'),'cancel'),exportButton);
   dialog.append(custom,statusNode,el('div','redaction-results'),el('p','redaction-note',t('规则扫描不等于匿名化；图片内容不做 OCR。安全 PDF 不嵌入原始附件图片。')),actions);if(host._closeAnim){try{host._closeAnim.cancel();}catch(e){}host._closeAnim=null;}backdrop.append(dialog);host.replaceChildren(backdrop);host.style.display='';
   const terms=host.querySelector('textarea'),status=host.querySelector('.redaction-status'),results=host.querySelector('.redaction-results'),confirm=host.querySelector('[data-action="export"]');
-  const syncStore=()=>{
+  const syncStore=(storeOpts={})=>{
     store.persist=persistLocal;
     store.enabledPacks=[...enabledPacks];
     store.importedTerms=[...importedTerms];
     store.allowHashes=[...allowHashes];
-    const saveRes=syncPersistedRedactionState(store);
+    const saveRes=syncPersistedRedactionState(store,{clearIfDisabled:storeOpts.explicitClear===true});
     if(!saveRes.ok){
-      persistLocal=false;store.persist=false;persistCb.checked=false;store.storageError=saveRes.error;
-      persistWarn.textContent='⚠️ '+t('本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。');
+      persistLocal=false;store.persist=false;persistCb.checked=false;
+      const msgKey=saveRes.hadPrevious
+        ?(saveRes.restored?'本地保存失败（浏览器存储配额不足或隐私模式限制）。已保留上次保存的词典，本次修改仅在当前会话生效。':'本地保存失败（浏览器存储配额不足或隐私模式限制），本地已保存的词典可能已丢失，请先导出备份后重试。')
+        :'本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。';
+      store.storageError=msgKey;
+      persistWarn.textContent='⚠️ '+t(msgKey);
       persistWarn.className='redaction-persist-warn is-error';
       persistWarn.hidden=false;
     }else if(persistLocal){
@@ -10331,7 +10490,7 @@ function redactionDialog(conv){
       persistWarn.className='redaction-persist-warn';
       persistWarn.hidden=false;
     }else{
-      persistWarn.textContent=store.storageError?('⚠️ '+t('本地保存失败（浏览器存储配额不足或隐私模式限制），词典仅在本次会话生效。')):'';
+      persistWarn.textContent=store.storageError?('⚠️ '+t(store.storageError)):'';
       persistWarn.className='redaction-persist-warn'+(store.storageError?' is-error':'');
       persistWarn.hidden=!store.storageError;
     }
@@ -10366,8 +10525,8 @@ function redactionDialog(conv){
       if(!result.matches.length)findings.append(el('div','redaction-finding',t('未发现异常')));results.replaceChildren(summary,findings);confirm.disabled=!result.complete;
     }catch(error){if(closed||request!==version)return;if(generation!==dataWorkerGeneration){close(null);return;}status.textContent=error.name==='AbortError'?t('已取消：已选择更新的数据'):error.message;const retry=document.createElement('button');retry.className='export-button';retry.dataset.action='retry';retry.textContent=t('重新扫描');results.replaceChildren(retry);}
   };
-  const queue=(delay=0)=>{
-    syncStore();
+  const queue=(delay=0,storeOpts={})=>{
+    syncStore(storeOpts);
     const request=++version;clearTimeout(timer);lastScan=null;confirm.disabled=true;cancelFeature('task','preview');status.textContent=t('扫描中…');results.replaceChildren();
     const activePreset=!strict&&!includeContextCandidates&&!entropyDetection&&!enabledPacks.has('pii_personal')?'balanced':strict&&!includeContextCandidates&&entropyDetection&&!enabledPacks.has('pii_personal')?'logs':strict&&includeContextCandidates&&entropyDetection&&enabledPacks.has('pii_personal')?'archive':'';
     host.querySelectorAll('[data-preset]').forEach(b=>{const active=b.dataset.preset===activePreset;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
@@ -10387,7 +10546,7 @@ function redactionDialog(conv){
       queue(0);
     }catch(err){status.textContent=err.message;}
   });
-  persistCb.addEventListener('change',()=>{persistLocal=persistCb.checked;syncStore();});
+  persistCb.addEventListener('change',()=>{persistLocal=persistCb.checked;syncStore({explicitClear:!persistLocal});});
   const click=event=>{
     const button=event.target.closest('button');if(!button)return;if(generation!==dataWorkerGeneration){close(null);return;}
     if(button.dataset.preset){
@@ -10414,7 +10573,7 @@ function redactionDialog(conv){
       case 'clear-saved':
         persistLocal=false;persistCb.checked=false;importedTerms=[];allowHashes=[];store.storageError='';
         enabledPacks=new Set(packsMeta.filter(p=>p.defaultEnabled).map(p=>p.id));
-        queue(0);break;
+        queue(0,{explicitClear:true});break;
       case 'allow':{
         const key=button.dataset.allowKey;
         if(key&&!allowHashes.includes(key)){allowHashes=[...allowHashes,key];queue(0);}
@@ -10548,7 +10707,11 @@ document.addEventListener('click',event=>{
   root.querySelector('.quiz-focus')?.focus({preventScroll:true});
 });
 
+Object.assign(EN,{
+  '当前仅显示离线坐标示意；开启「远程资源」后才会向 OpenStreetMap 请求地图底图（会暴露地图区域的经纬度瓦片坐标）。':'Showing offline coordinate plot only; OpenStreetMap tiles (which disclose map tile coordinates) are fetched only after enabling "Remote media".'
+});
 const gptDilPrograms = new Map();
+const isOsmTileUrl = url => /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/.test(String(url || ''));
 let gptRemoteResources = (() => {
   try {
     return localStorage.getItem('cv-remote-resources') === '1';
@@ -10615,7 +10778,8 @@ const gptTileObserver = typeof IntersectionObserver === 'function'
         if (!entry.isIntersecting) continue;
         const tile = entry.target;
         const url = gptExportCore().safeUrl(tile.dataset.gptTile);
-        if (url && gptRemoteResources && !gptStrictImgPolicy()) {
+        if (url && isOsmTileUrl(url) && gptRemoteResources && !gptStrictImgPolicy()) {
+          tile.setAttribute('referrerpolicy', 'no-referrer');
           tile.addEventListener('load', () => tile.setAttribute('opacity', '1'), { once: true });
           tile.addEventListener('error', () => tile.remove(), { once: true });
           tile.setAttribute('opacity', '0');
@@ -10636,8 +10800,12 @@ const gptTileMutations = new MutationObserver(records => {
           if (added) {
             if (gptTileObserver) gptTileObserver.observe(tile);
             else if (gptRemoteResources && !gptStrictImgPolicy()) {
-              tile.addEventListener('error', () => tile.remove(), { once: true });
-              tile.setAttribute('href', gptExportCore().safeUrl(tile.dataset.gptTile) || '');
+              const url = gptExportCore().safeUrl(tile.dataset.gptTile);
+              if (url && isOsmTileUrl(url)) {
+                tile.setAttribute('referrerpolicy', 'no-referrer');
+                tile.addEventListener('error', () => tile.remove(), { once: true });
+                tile.setAttribute('href', url);
+              }
             }
           } else {
             gptTileObserver?.unobserve(tile);
@@ -10647,6 +10815,7 @@ const gptTileMutations = new MutationObserver(records => {
     }
   }
 });
+
 gptTileMutations.observe(document.documentElement, { childList: true, subtree: true });
 
 function gptExportStates(uuid) {
@@ -10711,9 +10880,10 @@ function buildGptProgram(key, program, state) {
     return node;
   };
   const image = (parent, url, title, attrs = {}) => {
-    if (!safe(url) || !mediaAllowed) return false;
+    const clean = safe(url);
+    if (!clean || !clean.startsWith('https://') || !mediaAllowed) return false;
     const img = add(parent, 'img');
-    img.src = safe(url);
+    img.src = clean;
     img.alt = title || '';
     img.loading = 'lazy';
     img.referrerPolicy = 'no-referrer';
@@ -10982,6 +11152,8 @@ function buildGptProgram(key, program, state) {
               }
             }
             link(card, '© OpenStreetMap contributors', 'https://www.openstreetmap.org/copyright');
+          } else {
+            add(card, 'p', t('当前仅显示离线坐标示意；开启「远程资源」后才会向 OpenStreetMap 请求地图底图（会暴露地图区域的经纬度瓦片坐标）。')).className = 'gpt-card-muted';
           }
           const path = coords.map(point => (point[0] * scale - offsetX) + ',' + (point[1] * scale - offsetY)).join(' ');
           if (attrs.show_route) {
@@ -11330,7 +11502,7 @@ function renderGptViews(block, location = '') {
         grid.className = 'gpt-image-grid';
         for (const item of images.slice(0, 100)) {
           const url = gptExportCore().safeUrl(item.url);
-          if (!url) continue;
+          if (!url || !url.startsWith('https://')) continue;
           const img = add(grid, 'img');
           img.src = url;
           img.alt = item.title || '';

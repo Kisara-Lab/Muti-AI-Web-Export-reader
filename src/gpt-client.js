@@ -83,7 +83,7 @@ function renderGptViews(block, location = '') {
         grid.className = 'gpt-image-grid';
         for (const item of images.slice(0, 100)) {
           const url = gptExportCore().safeUrl(item.url);
-          if (!url) continue;
+          if (!url || !url.startsWith('https://')) continue;
           const img = add(grid, 'img');
           img.src = url;
           img.alt = item.title || '';

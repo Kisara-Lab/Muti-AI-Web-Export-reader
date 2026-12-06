@@ -24,7 +24,7 @@ function importWorkerMain(){
       return rpc('ingestEnd');
     }
     await new Promise((resolve,reject)=>{
-      const stream=entry.internalStream('uint8array');let chunks=[],bytes=0,queued=0,ended=false,chain=Promise.resolve();
+      const stream=entry.internalStream('uint8array');let chunks=[],bytes=0,queued=0,ended=false,decompressedBytes=0,chain=Promise.resolve();
       const flush=percent=>{
         if(!bytes)return;const buffer=new Uint8Array(bytes);let at=0;for(const chunk of chunks){buffer.set(chunk,at);at+=chunk.length;}chunks=[];bytes=0;queued++;stream.pause();
         // Pako may emit several output chunks before a compressed input chunk finishes, even after pause.
@@ -33,6 +33,8 @@ function importWorkerMain(){
       };
       stream.on('data',(chunk,metadata)=>{
         if(current!==operation){stream.pause();reject(Object.assign(new Error('Canceled'),{canceled:true}));return;}
+        decompressedBytes+=chunk.byteLength;
+        if(decompressedBytes>format.ZIP_LIMITS.maxEntryUncompressed){stream.pause();reject(new Error('ZIP entry exceeds uncompressed size limit'));return;}
         for(let offset=0;offset<chunk.byteLength;){const size=Math.min(chunk.byteLength-offset,4*1024*1024-bytes);chunks.push(chunk.subarray(offset,offset+size));bytes+=size;offset+=size;if(bytes===4*1024*1024)flush(metadata.percent);}
       });
       stream.on('error',reject);stream.on('end',()=>{ended=true;flush(100);chain.then(resolve,reject);});stream.resume();
@@ -99,17 +101,25 @@ function importWorkerMain(){
           id=await packageFingerprint([{file}],current,request);
           if(packages.has(id))return{duplicate:true,id,filename:file.name};
           const archive=await JSZip.loadAsync(file);
+          const topStats=format.validateZipLimits(archive.files);
           let rawFiles=stripWrapperRoot(archive.files);
           const rawNames=Object.keys(rawFiles).filter(n=>!rawFiles[n].dir&&!n.startsWith('__MACOSX/'));
           const innerZips=rawNames.filter(n=>/\.zip$/i.test(n));
           const hasTopExport=rawNames.some(n=>/\.(?:json|jsonl|md)$/i.test(n));
           if(!hasTopExport&&innerZips.length){
+            if(innerZips.length>32)throw new Error('ZIP archive contains too many nested ZIP files');
             const merged=Object.create(null);
-            for(const zipName of innerZips.slice(0,32)){
+            let usedEntries=topStats.entries,usedBytes=topStats.totalUncompressed;
+            for(const zipName of innerZips){
               await check(current);
               const sub=await JSZip.loadAsync(await rawFiles[zipName].async('arraybuffer'));
+              const subStats=format.validateZipLimits(sub.files,{
+                maxEntries:Math.max(0,format.ZIP_LIMITS.maxEntries-usedEntries),
+                maxTotalUncompressed:Math.max(0,format.ZIP_LIMITS.maxTotalUncompressed-usedBytes)
+              });
+              usedEntries+=subStats.entries;usedBytes+=subStats.totalUncompressed;
               const subFiles=stripWrapperRoot(sub.files);
-              for(const [k,v]of Object.entries(subFiles)){if(!v.dir&&!k.startsWith('__MACOSX/')&&!merged[k])merged[k]=v;}
+              for(const [k,v]of Object.entries(subFiles)){if(!v.dir&&!k.startsWith('__MACOSX/')&&!/\.zip$/i.test(k)&&!merged[k])merged[k]=v;}
             }
             rawFiles=merged;
           }
@@ -269,6 +279,7 @@ function importWorkerMain(){
             try{
               const wbBuf=files[name].file?await files[name].file.arrayBuffer():await files[name].async('arraybuffer');
               const wbZip=await JSZip.loadAsync(wbBuf);
+              format.validateZipLimits(wbZip.files,{maxEntries:500,maxTotalUncompressed:64*1024*1024,maxEntryUncompressed:32*1024*1024,ratioMinUncompressed:16*1024*1024});
               const workbookXml=wbZip.files['xl/workbook.xml']?await wbZip.files['xl/workbook.xml'].async('text'):'';
               const relsXml=wbZip.files['xl/_rels/workbook.xml.rels']?await wbZip.files['xl/_rels/workbook.xml.rels'].async('text'):'';
               const sharedStringsXml=wbZip.files['xl/sharedStrings.xml']?await wbZip.files['xl/sharedStrings.xml'].async('text'):'';
@@ -278,7 +289,7 @@ function importWorkerMain(){
               }
               const parsedWb=pplx.parseWorkbook({workbookXml,relsXml,sharedStringsXml,sheets});
               users.push(...parsedWb.users);projects.push(...parsedWb.projects);for(const acc of parsedWb.accounts)accounts.add(acc);
-            }catch{}
+            }catch(error){if(/ZIP .* limit|safe compression ratio|too many nested/i.test(error?.message||''))throw error;}
             continue;
           }
           if(/\.jsonl\.zst$/i.test(name)){sawZst=true;continue;}
@@ -464,6 +475,7 @@ function importWorkerMain(){
       }
       if(request.type!=='open')throw new Error('Unknown import request');
       zip=await JSZip.loadAsync(request.payload.file);await check(current);
+      format.validateZipLimits(zip.files);
       const entries=Object.keys(zip.files).filter(name=>!name.startsWith('__MACOSX/')&&!zip.files[name].dir);
       const conv=entries.find(name=>/(^|\/)conversations\.json$/i.test(name)),memory=entries.find(name=>/(^|\/)memories\.json$/i.test(name));
       const projects=entries.filter(name=>/(^|\/)projects\/[^/]+\.json$/i.test(name)),known=new Set([conv,memory,...projects]),designs=entries.filter(name=>/\.json$/i.test(name)&&!known.has(name));

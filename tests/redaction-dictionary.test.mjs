@@ -314,3 +314,84 @@ test('domestic cloud keys, Feishu/DingTalk/WeCom webhooks, SSH/certs, ARN, termi
     assert.ok(!strictOut.includes(s), `Strict mode expected ${s} to be redacted`);
   }
 });
+
+test('allowHashes suppresses REDACTION_METADATA and SECRET_KEY findings end-to-end (#59)', async () => {
+  const conv = {
+    uuid: 'meta-allow-1',
+    name: 'Metadata Allow Test',
+    chat_messages: [{
+      uuid: 'm1',
+      sender: 'assistant',
+      file_path: 'src/app.js',
+      tool_input: {cmd: 'echo ok'},
+      structured_content: {password: 'my-test-secret'},
+      content: [{type: 'text', text: 'Done'}]
+    }]
+  };
+  const scan = await core.redactAsync(structuredClone(conv), 'standard', false, async () => {}, true);
+  const metaMatch = scan.matches.find(m => m.label === 'metadata' && m.path.endsWith('.file_path'));
+  const secretMatch = scan.matches.find(m => m.label === '凭据或令牌');
+  assert.ok(metaMatch && metaMatch.allowKey.startsWith('h_'));
+  assert.ok(secretMatch && secretMatch.allowKey.startsWith('h_'));
+
+  const allowRes = core.redactConversation(conv, 'standard', false, {
+    allowHashes: [metaMatch.allowKey, secretMatch.allowKey]
+  });
+  assert.equal(allowRes.conv.chat_messages[0].file_path, 'src/app.js');
+  assert.equal(allowRes.conv.chat_messages[0].structured_content.password, 'my-test-secret');
+});
+
+test('compileDictionaryCached invalidates when middle imported term changes (#63)', () => {
+  const terms = Array.from({length: 20}, (_, i) => ({term: `SecretMidTerm_${i}`, label: '导入密词'}));
+  const conv = sample('Text contains ModifiedMidTerm_10 inside.');
+  const before = core.redactConversation(conv, 'standard', false, {dictionaryPacks: [], importedTerms: terms});
+  assert.equal(outText(before), 'Text contains ModifiedMidTerm_10 inside.');
+
+  const modified = terms.map((item, idx) => idx === 10 ? {term: 'ModifiedMidTerm_10', label: '导入密词'} : item);
+  const after = core.redactConversation(conv, 'standard', false, {dictionaryPacks: [], importedTerms: modified});
+  assert.equal(outText(after), 'Text contains [REDACTED:导入密词] inside.');
+});
+
+test('strict host:port and license plate rules avoid YAML/acronym false positives (#69)', () => {
+  const cleanText = 'score:95 timeout:30 Note:2024 version:10 使用云AWSLAMBDA和新CDN2024';
+  const cleanRes = core.redactConversation(sample(cleanText), 'standard', true, {dictionaryPacks: []});
+  assert.equal(outText(cleanRes), cleanText, 'Benign key:num and tech acronyms must not be redacted');
+
+  const realText = 'db.internal:5432 localhost:3000/api redis-master:6379 plates: 京A88888 沪B1A234 京AD12345 京A·DF1234';
+  const realRes = core.redactConversation(sample(realText), 'standard', false);
+  const realStrict = core.redactConversation(sample(realText), 'standard', true);
+  for (const secret of ['京A88888', '沪B1A234', '京AD12345', '京A·DF1234']) {
+    assert.ok(!outText(realRes).includes(secret), `Standard mode missed plate ${secret}`);
+  }
+  for (const secret of ['db.internal:5432', 'localhost:3000', 'redis-master:6379']) {
+    assert.ok(!outText(realStrict).includes(secret), `Strict mode missed host:port ${secret}`);
+  }
+});
+
+test('CSV dictionary parser strips quotes, unescapes doubled quotes, and keeps unquoted comma phrases (#79)', () => {
+  const input = [
+    '"北京市,海淀区"',
+    '"Alice ""Al"" Smith",姓名,true,true',
+    '北京市,海淀区,中关村大街1号',
+    'Smith, John'
+  ].join('\n');
+  const parsed = dict.parseImportedDictionary(input);
+  assert.equal(parsed.length, 4);
+  assert.equal(parsed[0].term, '北京市,海淀区');
+  assert.equal(parsed[1].term, 'Alice "Al" Smith');
+  assert.equal(parsed[1].label, '姓名');
+  assert.equal(parsed[1].caseSensitive, true);
+  assert.equal(parsed[1].wholeWord, true);
+  assert.equal(parsed[2].term, '北京市,海淀区,中关村大街1号');
+  assert.equal(parsed[3].term, 'Smith, John');
+
+  const redacted = outText(core.redactConversation(
+    sample('住在北京市,海淀区 或 北京市,海淀区,中关村大街1号，联系人 Alice "Al" Smith'),
+    'standard',
+    false,
+    {dictionaryPacks: [], importedTerms: parsed}
+  ));
+  assert.ok(!redacted.includes('北京市'));
+  assert.ok(!redacted.includes('中关村大街1号'));
+  assert.ok(!redacted.includes('Alice "Al" Smith'));
+});

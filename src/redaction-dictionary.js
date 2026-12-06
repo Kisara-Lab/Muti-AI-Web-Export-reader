@@ -290,17 +290,56 @@ function redactionDictionaryCore(){
           return parseImportedDictionary(list);
         }catch{}
       }
+      const parseCsvCols=str=>{
+        const cols=[];let cur='',inQ=false;
+        for(let i=0;i<str.length;i++){
+          const ch=str[i];
+          if(inQ){
+            if(ch==='"'&&str[i+1]==='"'){cur+='"';i++;}
+            else if(ch==='"')inQ=false;
+            else cur+=ch;
+          }else if(ch==='"')inQ=true;
+          else if(ch===','){cols.push(cur.trim());cur='';}
+          else cur+=ch;
+        }
+        cols.push(cur.trim());
+        return cols;
+      };
+      const isCsvBool=s=>/^(?:1|true|yes|0|false|no|)$/i.test(String(s||'').trim());
+      const pushCsvParts=parts=>{
+        const term=(parts[0]||'').trim();
+        if(!term)return;
+        const label=((parts[1]||'').trim()||'导入密词').slice(0,40);
+        const caseSensitive=/^(?:1|true|yes)$/i.test((parts[2]||'').trim());
+        const wholeWord=/^(?:1|true|yes)$/i.test((parts[3]||'').trim());
+        entries.push({term,label,reason:'用户导入密词词典',caseSensitive,wholeWord,mode:'value'});
+      };
+      let hasCsvHeader=false;
       for(const rawLine of input.split(/\r?\n/)){
         const line=rawLine.trim();
         if(!line||line.startsWith('#')||line.startsWith('//'))continue;
-        if(line.includes(',')&&!line.startsWith('"')){
-          const parts=line.split(',');
-          const term=(parts[0]||'').trim();
+        const headerCols=parseCsvCols(line);
+        if(headerCols.length>=2&&/^term$/i.test(headerCols[0])&&/^label$/i.test(headerCols[1])){hasCsvHeader=true;continue;}
+        const qm=line.startsWith('"')?line.match(/^"((?:[^"]|"")*)"\s*(?:,(.*))?$/):null;
+        if(qm){
+          const term=qm[1].replace(/""/g,'"').trim();
           if(!term||/^term$/i.test(term))continue;
-          const label=(parts[1]||'').trim()||'导入密词';
-          const caseSensitive=/^(?:1|true|yes)$/i.test((parts[2]||'').trim());
-          const wholeWord=/^(?:1|true|yes)$/i.test((parts[3]||'').trim());
-          entries.push({term,label:label.slice(0,40),reason:'用户导入密词词典',caseSensitive,wholeWord,mode:'value'});
+          if(qm[2]!==undefined){
+            const rest=parseCsvCols(qm[2]);
+            pushCsvParts([term,...rest]);
+          }else{
+            entries.push({term,label:'导入密词',reason:'用户导入密词词典',caseSensitive:false,wholeWord:false,mode:'value'});
+          }
+        }else if(line.includes(',')&&!line.startsWith('"')){
+          const parts=parseCsvCols(line);
+          const structured=(hasCsvHeader&&parts.length>=2&&parts.length<=4&&(parts.length<3||isCsvBool(parts[2]))&&(parts.length<4||isCsvBool(parts[3])))
+            ||(parts.length>=3&&parts.length<=4&&isCsvBool(parts[2])&&(parts.length<4||isCsvBool(parts[3])));
+          if(structured){
+            if(/^term$/i.test(parts[0]))continue;
+            pushCsvParts(parts);
+          }else{
+            entries.push({term:line,label:'导入密词',reason:'用户导入密词词典',caseSensitive:false,wholeWord:false,mode:'value'});
+          }
         }else{
           entries.push({term:line,label:'导入密词',reason:'用户导入密词词典',caseSensitive:false,wholeWord:false,mode:'value'});
         }

@@ -130,3 +130,21 @@ test('2-3 char CJK custom terms and compile().skipped work with normalization (#
   assert.equal(wang.total,2);
   assert.ok(!body(wang).includes('王'));
 });
+
+test('contextSpans redacts definite secrets/PII followed by questions or preceded by benign terms (#68)',()=>{
+  const leakedPhrases=[
+    ['我的登录密码是 Abc12345，这样登录对吗？','Abc12345'],
+    ['我的地址是北京市朝阳区建国路88号，这样写对吗？','建国路88号'],
+    ['我的名字是张伟，这样登记对吗？','张伟'],
+    ['我的微信是 zhangsan_88，加我吗？','zhangsan_88'],
+    ['我研究了一下，我的登录密码是 Abc12345','Abc12345'],
+    ['这个函数里，我的登录密码是 Abc12345','Abc12345'],
+    ['我学习时发现，我的地址是北京市朝阳区建国路88号','建国路88号']
+  ];
+  for(const strict of [false,true]){
+    for(const [phrase,secret]of leakedPhrases){
+      const res=core.redactConversation(sample(phrase),'standard',strict,{});
+      assert.ok(!body(res).includes(secret),`strict=${strict} leaked "${secret}" in: ${body(res)}`);
+    }
+  }
+});

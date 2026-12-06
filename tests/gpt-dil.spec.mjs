@@ -40,3 +40,16 @@ test('DIL reset, state isolation, literal code, hostile actions and safe snapsho
 test('DIL complete offline bundle restores controls with network unavailable',async({page})=>{
   await load(page,{offline:true});await expect(page.locator('[data-gpt-program] input[type=radio]')).toHaveCount(2);await expect(page.locator('.gpt-dil-chart')).toContainText('Synthetic scores');
 });
+test('MapWidgetV2 gates OpenStreetMap tiles behind cv-remote-resources with no-referrer disclosure (#62)',async({page})=>{
+  const osmRequests=[];
+  page.on('request',req=>{if(req.url().startsWith('https://tile.openstreetmap.org/'))osmRequests.push(req.url());});
+  await load(page);
+  await expect(page.locator('.gpt-dil-map')).toContainText('OpenStreetMap');
+  await expect(page.locator('.gpt-dil-map [data-gpt-tile]')).toHaveCount(0);
+  expect(osmRequests).toEqual([]);
+  await page.locator('#remote-resources-btn').click();
+  const tile=page.locator('.gpt-dil-map [data-gpt-tile]').first();
+  await expect(tile).toHaveAttribute('referrerpolicy','no-referrer');
+  await tile.scrollIntoViewIfNeeded();
+  await expect.poll(()=>osmRequests.length).toBeGreaterThan(0);
+});
