@@ -329,6 +329,19 @@ function* redactionSteps(conv,state,style,strict){
   while(stack.length){
     const {parent,key,path}=stack.pop(),value=parent[key];
     if(typeof value==='string')parent[key]=yield* redactText(value,state,path,style,strict);
+    else if(typeof value==='number'||typeof value==='bigint'){
+      if(typeof value==='bigint'||Number.isFinite(value)){
+        const keyName=String(key);
+        const isTimestampKey=/(?:^|_|-)(?:at|time|timestamp|ms|date|epoch|ts)$/i.test(keyName)||/[a-z](?:At|Time|Timestamp|Ms|Date|Epoch|Ts)$/.test(keyName)||/^(?:created|updated|start|stop|duration)$/i.test(keyName);
+        if(!isTimestampKey){
+          const source=String(value);
+          if(source.length>=11||state.customTerms.length>0||state.importedTerms.length>0){
+            const replaced=yield* redactText(source,state,path,style,strict);
+            if(replaced!==source)parent[key]=replaced;
+          }
+        }
+      }
+    }
     else if(value&&typeof value==='object'){
       if(value.gptProgram)value.gptProgram._redactedMedia=true;
       // Matches attachments/files arrays at any depth, including content blocks.

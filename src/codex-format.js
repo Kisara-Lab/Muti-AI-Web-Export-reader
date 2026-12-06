@@ -272,6 +272,9 @@ function codexExportCore(){
     let prevUuid=root;
     let currentTurn=null; // { model, blocks, toolMap, seenUserTexts, seenAssistantTexts, seenReasoningPrefixes }
     let pendingPreUserBlocks=[];
+    const seenHumanRecordIds=new Set();
+    let lastHumanEcho=null;
+    const hasTurnAssistantOutput=t=>!!(t&&t.blocks.some(b=>b.type!=='injected_prompt_block'||(b.injection_source!=='codex:developer'&&b.injection_source!=='codex:system'&&b.injection_source!=='codex:context')));
 
     const startNewTurn=(ts,model)=>{
       const blocks=pendingPreUserBlocks.length?pendingPreUserBlocks.splice(0):[];
@@ -312,6 +315,26 @@ function codexExportCore(){
         pushMessage('assistant',currentTurn.startedAt,currentTurn.blocks,currentTurn.model||defaultModel);
       }
       currentTurn=null;
+    };
+
+    const recordHumanMessage=(ts,parts,plain,norm,hasImage,recordId,sourceKind)=>{
+      if(recordId&&seenHumanRecordIds.has(recordId))return false;
+      const imageSig=parts.filter(b=>b.type==='image').map(b=>b.url||b.data||b.file_name||'img').join('|');
+      if(norm&&lastHumanEcho&&lastHumanEcho.norm===norm&&lastHumanEcho.imageSig===imageSig&&(!recordId||!lastHumanEcho.recordId||recordId===lastHumanEcho.recordId)&&!hasTurnAssistantOutput(currentTurn)&&!lastHumanEcho.sources.has(sourceKind)){
+        lastHumanEcho.sources.add(sourceKind);
+        if(recordId){seenHumanRecordIds.add(recordId);if(!lastHumanEcho.recordId)lastHumanEcho.recordId=recordId;}
+        return false;
+      }
+      flushTurn();
+      if(!titleCandidate&&plain){
+        const stripped=plain.replace(/<(?:environment_context|user_instructions|permissions[\w\s-]*)>[\s\S]*?<\/(?:environment_context|user_instructions|permissions[\w\s-]*)>/gi,'').trim();
+        if(stripped)titleCandidate=stripped.split(/\r?\n/)[0].slice(0,90);
+      }
+      pushMessage('human',ts,parts,'');
+      currentTurn=startNewTurn(ts,defaultModel);
+      if(recordId)seenHumanRecordIds.add(recordId);
+      lastHumanEcho=norm?{norm,recordId,imageSig,sources:new Set([sourceKind])}:null;
+      return true;
     };
 
     const ensureTurn=(ts)=>{
@@ -414,14 +437,7 @@ function codexExportCore(){
               queueInjected('codex:context',plain);
               continue;
             }
-            flushTurn();
-            if(!titleCandidate&&plain){
-              const stripped=plain.replace(/<(?:environment_context|user_instructions|permissions[\w\s-]*)>[\s\S]*?<\/(?:environment_context|user_instructions|permissions[\w\s-]*)>/gi,'').trim();
-              if(stripped)titleCandidate=stripped.split(/\r?\n/)[0].slice(0,90);
-            }
-            pushMessage('human',ts,parts,'');
-            currentTurn=startNewTurn(ts,defaultModel);
-            if(norm)currentTurn.seenUserTexts.add(norm);
+            recordHumanMessage(ts,parts,plain,norm,hasImage,string(payload.id||env.id),'response_item');
             continue;
           }
 
@@ -576,17 +592,7 @@ function codexExportCore(){
           const hasImage=parts.some(b=>b.type==='image');
           if(!norm&&!hasImage)continue;
           if(!hasImage&&isRuntimeContextOnly(text))continue;
-          const prevHuman=messages.length&&messages[messages.length-1].sender==='human'?messages[messages.length-1]:null;
-          const prevNorm=prevHuman?normDedupe(prevHuman.content.filter(b=>b.type==='text').map(b=>b.text).join('\n\n')):'';
-          if(norm&&(prevNorm===norm||(currentTurn&&currentTurn.seenUserTexts.has(norm))))continue;
-          flushTurn();
-          if(!titleCandidate&&text){
-            const stripped=text.replace(/<(?:environment_context|user_instructions|permissions[\w\s-]*)>[\s\S]*?<\/(?:environment_context|user_instructions|permissions[\w\s-]*)>/gi,'').trim();
-            if(stripped)titleCandidate=stripped.split(/\r?\n/)[0].slice(0,90);
-          }
-          pushMessage('human',ts,parts,'');
-          currentTurn=startNewTurn(ts,defaultModel);
-          if(norm)currentTurn.seenUserTexts.add(norm);
+          recordHumanMessage(ts,parts,text,norm,hasImage,string(payload.id||env.id),'event_user_message');
           continue;
         }
         if(etype==='agent_message'){
@@ -611,17 +617,7 @@ function codexExportCore(){
             const hasImage=parts.some(b=>b.type==='image');
             if(!norm&&!hasImage)continue;
             if(!hasImage&&isRuntimeContextOnly(text))continue;
-            const prevHuman=messages.length&&messages[messages.length-1].sender==='human'?messages[messages.length-1]:null;
-            const prevNorm=prevHuman?normDedupe(prevHuman.content.filter(b=>b.type==='text').map(b=>b.text).join('\n\n')):'';
-            if(norm&&(prevNorm===norm||(currentTurn&&currentTurn.seenUserTexts.has(norm))))continue;
-            flushTurn();
-            if(!titleCandidate&&text){
-              const stripped=text.replace(/<(?:environment_context|user_instructions|permissions[\w\s-]*)>[\s\S]*?<\/(?:environment_context|user_instructions|permissions[\w\s-]*)>/gi,'').trim();
-              if(stripped)titleCandidate=stripped.split(/\r?\n/)[0].slice(0,90);
-            }
-            pushMessage('human',ts,parts,'');
-            currentTurn=startNewTurn(ts,defaultModel);
-            if(norm)currentTurn.seenUserTexts.add(norm);
+            recordHumanMessage(ts,parts,text,norm,hasImage,string(item.id||payload.id||env.id),'item_completed');
             continue;
           }
           if(itemType==='agentmessage'||itemType==='agent_message'||item.role==='assistant'){

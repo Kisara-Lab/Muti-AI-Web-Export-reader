@@ -219,6 +219,52 @@ test('Worker creation failure exposes retry and retains a local execution path',
   await page.waitForFunction(()=>analyticsExploreResult?.current.messages===1);
 });
 
+test('empty or message-less archive overview shows placeholders instead of 00:00 peak hour or balanced profile (#86)',async({page})=>{
+  await load(page,[conversation('empty',[])]);
+  await openAnalytics(page);
+  await page.locator('[data-analytics-view="overview"]').click();
+  await page.waitForFunction(()=>!!document.querySelector('.analytics-page .insight-grid'));
+  const rendered=await page.evaluate(()=>({
+    peakHour:analyticsResult?.peakHour,
+    insightText:document.querySelector('.analytics-page .insight-grid')?.textContent||'',
+    totalText:document.querySelector('.analytics-page')?.textContent||''
+  }));
+  expect(rendered.peakHour).toBeNull();
+  expect(rendered.insightText).toContain('暂无可用记录');
+  expect(rendered.insightText).not.toContain('均衡使用型');
+  expect(rendered.insightText).toContain('—');
+  expect(rendered.insightText).not.toContain('00:00');
+  const zeroSummary=await page.evaluate(()=>{
+    renderAnalyticsDashboard({
+      conversations:0,messages:0,malformedLines:0,human:0,assistant:0,humanCharacters:0,assistantCharacters:0,characters:0,
+      thinking:0,tools:0,toolErrors:0,attachments:0,textBlocks:0,imageBlocks:0,artifacts:0,webSearches:0,emptyMessages:0,
+      branchPoints:0,alternativeMessages:0,branchedConversations:0,conversationDurationMs:0,months:{},activeDates:{},
+      weekdays:Array(7).fill(0),hours:Array(24).fill(0),models:{},platforms:{},toolNames:{},depths:{},wordsZh:{},wordsEn:{},
+      responseLatencies:[],longest:[],lateNightMessages:0,longestThinking:null,mostToolErrors:null,
+      activeDays:0,longestStreak:0,longestStreakRange:null,medianResponseMs:0,peakHour:null
+    });
+    return document.querySelector('.analytics-page .insight-grid')?.textContent||'';
+  });
+  expect(zeroSummary).toContain('暂无可用记录');
+  expect(zeroSummary).not.toContain('均衡使用型');
+  expect(zeroSummary).toContain('—');
+  expect(zeroSummary).not.toContain('00:00');
+
+  await load(page,[conversation('invalid-times',[message('bad-1','broken','')])]);
+  await openAnalytics(page);
+  await page.locator('[data-analytics-view="overview"]').click();
+  await page.waitForFunction(()=>!!document.querySelector('.analytics-page .insight-grid')&&analyticsResult?.messages===1);
+  const invalidRendered=await page.evaluate(()=>({
+    peakHour:analyticsResult?.peakHour,
+    insightText:document.querySelector('.analytics-page .insight-grid')?.textContent||''
+  }));
+  expect(invalidRendered.peakHour).toBeNull();
+  expect(invalidRendered.insightText).toContain('暂无可用记录');
+  expect(invalidRendered.insightText).not.toContain('均衡使用型');
+  expect(invalidRendered.insightText).toContain('—');
+  expect(invalidRendered.insightText).not.toContain('00:00');
+});
+
 test('drilldown reuses summaries across pages and invalidates every matching input',async({page})=>{
   await load(page,Array.from({length:56},(_,index)=>conversation('cached-'+index,[
     message('first-'+index,'2026-01-01T20:00:00Z','model-a'),

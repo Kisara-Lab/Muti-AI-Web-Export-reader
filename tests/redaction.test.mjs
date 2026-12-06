@@ -169,3 +169,52 @@ test('plain English Bearer/Basic phrases are ignored while real credentials are 
     assert.ok(!out.includes(sec.split(/\s+/).pop()),'missed credential in: '+sec);
   }
 });
+
+test('numeric and bigint sensitive scalars are scanned while preserving normal numeric fields and timestamps (#83)',()=>{
+  const conv={
+    name:'Numeric Redaction',
+    created_at:1700000000,
+    createdAt:1700000000,
+    startTime:1746093620000,
+    thinking_start_time:1746093620000,
+    chat_messages:[
+      {
+        uuid:'m1',
+        sender:'assistant',
+        create_time:1746093600000,
+        max_tokens:4096,
+        temperature:0.7,
+        content:[{type:'text',text:'hi'}],
+        extra:{
+          card:4111111111111111,
+          codes:[13812345678,13900001111],
+          profile:{phone:13812345678},
+          bigintId:110101199003073917n,
+          pinCode:884801
+        }
+      }
+    ]
+  };
+  const result=core.redactConversation(conv,'standard',false,{});
+  const msg=result.conv.chat_messages[0];
+  assert.equal(msg.extra.card,'[REDACTED:银行卡号]');
+  assert.deepEqual(msg.extra.codes,['[REDACTED:手机号]','[REDACTED:手机号]']);
+  assert.equal(msg.extra.profile.phone,'[REDACTED:手机号]');
+  assert.equal(msg.extra.bigintId,'[REDACTED:身份证件]');
+  assert.equal(msg.max_tokens,4096);
+  assert.equal(msg.temperature,0.7);
+  assert.equal(msg.extra.pinCode,884801);
+  assert.equal(msg.create_time,1746093600000);
+  assert.equal(result.conv.created_at,1700000000);
+  assert.equal(result.conv.createdAt,1700000000);
+  assert.equal(result.conv.startTime,1746093620000);
+  assert.equal(result.conv.thinking_start_time,1746093620000);
+  assert.equal(result.stats['银行卡号'],1);
+  assert.equal(result.stats['手机号'],3);
+  assert.equal(result.stats['身份证件'],1);
+
+  const customResult=core.redactConversation(conv,'standard',false,{customTerms:['884801','1700000000','1746093620000']});
+  assert.equal(customResult.conv.chat_messages[0].extra.pinCode,'[REDACTED:自定义敏感词]');
+  assert.equal(customResult.conv.createdAt,1700000000);
+  assert.equal(customResult.conv.startTime,1746093620000);
+});
