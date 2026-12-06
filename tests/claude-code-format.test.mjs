@@ -174,3 +174,22 @@ test('claude code telemetry captures api-request, refusals, fallback swaps, clas
   assert.equal(safeConv.claudeCodeTelemetry,'[REDACTED:metadata]');
 });
 
+test('claude code format keeps legitimate repeated short human turns while deduplicating echoes and uuids (#75)',()=>{
+  const cc=loadClaudeCode();
+  const lines=[
+    {type:'user',sessionId:'cc-rep-1',uuid:'u-1',timestamp:'2026-06-03T10:00:00Z',message:{role:'user',content:'开始检查'}},
+    {type:'assistant',sessionId:'cc-rep-1',uuid:'a-1',timestamp:'2026-06-03T10:00:05Z',message:{id:'m-a1',model:'claude-sonnet-4-6',stop_reason:'end_turn',content:[{type:'text',text:'第一步完成'}]}},
+    {type:'user',sessionId:'cc-rep-1',uuid:'u-2',timestamp:'2026-06-03T10:00:10Z',message:{role:'user',content:'继续'}},
+    {type:'assistant',sessionId:'cc-rep-1',uuid:'a-2',timestamp:'2026-06-03T10:00:15Z',message:{id:'m-a2',model:'claude-sonnet-4-6',stop_reason:'end_turn',content:[{type:'text',text:'第二步完成'}]}},
+    {type:'user',sessionId:'cc-rep-1',uuid:'u-3',timestamp:'2026-06-03T10:00:20Z',message:{role:'user',content:'继续'}},
+    {type:'user',sessionId:'cc-rep-1',uuid:'u-3',timestamp:'2026-06-03T10:00:20Z',message:{role:'user',content:'继续'}},
+    {type:'assistant',sessionId:'cc-rep-1',uuid:'a-3',timestamp:'2026-06-03T10:00:25Z',message:{id:'m-a3',model:'claude-sonnet-4-6',stop_reason:'end_turn',content:[{type:'text',text:'第三步完成'}]}},
+    {type:'queue-operation',operation:'enqueue',sessionId:'cc-rep-1',timestamp:'2026-06-03T10:00:30Z',content:'继续'},
+    {type:'user',sessionId:'cc-rep-1',uuid:'u-4',timestamp:'2026-06-03T10:00:31Z',message:{role:'user',content:'继续'}}
+  ].map(o=>JSON.stringify(o)).join('\n');
+
+  const {conversation}=cc.parseTranscriptText(lines,{path:'cc-rep-1.jsonl'});
+  const humanTexts=conversation.chat_messages.filter(m=>m.sender==='human').map(m=>(m.content||[]).filter(b=>b.type==='text').map(b=>b.text).join(''));
+  assert.deepEqual([...humanTexts],['开始检查','继续','继续','继续']);
+  assert.equal(humanTexts.filter(t=>t==='继续').length,3);
+});

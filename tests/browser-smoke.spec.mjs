@@ -433,3 +433,26 @@ test('PDF export keeps its blob URLs alive for popup while isolating concurrent 
   expect(pageErrors).toEqual([]);
   expect(consoleErrors.filter(msg=>!msg.includes('URL scheme "blob" is not supported'))).toEqual([]);
 });
+
+test('UI boot and preference toggles work when localStorage throws SecurityError (#73)',async({browser})=>{
+  const context=await browser.newContext();
+  await context.addInitScript(()=>{
+    Storage.prototype.getItem=()=>{throw new DOMException('Blocked by sandbox','SecurityError');};
+    Storage.prototype.setItem=()=>{throw new DOMException('Blocked by sandbox','SecurityError');};
+    Storage.prototype.removeItem=()=>{throw new DOMException('Blocked by sandbox','SecurityError');};
+  });
+  const page=await context.newPage();
+  const pageErrors=[];
+  page.on('pageerror',err=>pageErrors.push(err.message));
+  await page.route('https://**',route=>route.abort());
+  await page.goto(pathToFileURL(path.join(root,'viewer.html')).href);
+  await expect(page.locator('#load-zip-btn')).toBeVisible();
+  await page.locator('#lang-btn').click();
+  await expect(page.locator('#lang-btn')).toHaveText('中文');
+  await page.locator('#theme-btn').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await page.locator('#toggle-sidebar').click();
+  await expect(page.locator('#sidebar')).toHaveClass(/collapsed/);
+  expect(pageErrors).toEqual([]);
+  await context.close();
+});

@@ -128,7 +128,8 @@ function antigravityExportCore(){
       try{
         const obj=JSON.parse(s);
         if(!obj||typeof obj!=='object'||Array.isArray(obj))continue;
-        if(Number.isInteger(obj.step_index)&&typeof obj.type==='string'&&(KNOWN_STEP_TYPES.has(obj.type)||'source' in obj||'status' in obj)){
+        const stepType=typeof obj.type==='string'?obj.type.toUpperCase():'';
+        if(Number.isInteger(obj.step_index)&&stepType&&(KNOWN_STEP_TYPES.has(stepType)||'source' in obj||'status' in obj)){
           agHits++;
         }
       }catch{}
@@ -228,8 +229,8 @@ function antigravityExportCore(){
     const lines=String(text||'').replace(/^\uFEFF/,'').split(/\r?\n/);
 
     const recordsByStep=new Map();
-    const fallbackRecords=[];
-    let malformedLines=0,lineIndex=0;
+    const fallbackEntries=[],fallbackByExact=new Map(),fallbackByTsMeta=new Map();
+    let malformedLines=0,lineIndex=0,lastSeenStepIndex=null;
     for(const rawLine of lines){
       if(++lineIndex%200===0)yield;
       const s=rawLine.trim();
@@ -238,19 +239,78 @@ function antigravityExportCore(){
       try{obj=JSON.parse(s);}catch{malformedLines++;continue;}
       if(!obj||typeof obj!=='object'||Array.isArray(obj))continue;
       if(Number.isInteger(obj.step_index)){
+        lastSeenStepIndex=obj.step_index;
         const prev=recordsByStep.get(obj.step_index);
         // Prefer untruncated record when merging compact & full copies
         if(!prev||(Array.isArray(prev.truncated_fields)&&!Array.isArray(obj.truncated_fields))){
           recordsByStep.set(obj.step_index,obj);
         }
       }else{
-        fallbackRecords.push(obj);
+        const fbTs=parseDate(obj.created_at||obj.timestamp)||'';
+        const isObjTruncated=Array.isArray(obj.truncated_fields)&&obj.truncated_fields.length>0;
+        const exactKey=JSON.stringify([
+          string(obj.type).toUpperCase(),
+          string(obj.source).toUpperCase(),
+          string(obj.role),
+          fbTs,
+          string(typeof obj.content==='string'?obj.content:typeof obj.text==='string'?obj.text:JSON.stringify(obj.content||obj.text||'')).slice(0,200)
+        ]);
+        const tsMetaKey=fbTs?JSON.stringify([string(obj.type).toUpperCase(),string(obj.source).toUpperCase(),string(obj.role),fbTs]):'';
+        const prevExact=fallbackByExact.get(exactKey);
+        if(prevExact){
+          if(prevExact.truncated&&!isObjTruncated){
+            prevExact.rec=obj;prevExact.truncated=false;
+            if(tsMetaKey)fallbackByTsMeta.set(tsMetaKey,prevExact);
+          }
+          continue;
+        }
+        if(tsMetaKey){
+          const prevTs=fallbackByTsMeta.get(tsMetaKey);
+          if(prevTs&&prevTs.truncated!==isObjTruncated){
+            if(prevTs.truncated&&!isObjTruncated){
+              prevTs.rec=obj;prevTs.truncated=false;
+              fallbackByExact.set(exactKey,prevTs);
+            }
+            continue;
+          }
+        }
+        const entry={rec:obj,order:lineIndex,ts:fbTs,afterStepIndex:lastSeenStepIndex,truncated:isObjTruncated};
+        fallbackEntries.push(entry);
+        fallbackByExact.set(exactKey,entry);
+        if(tsMetaKey&&!fallbackByTsMeta.has(tsMetaKey))fallbackByTsMeta.set(tsMetaKey,entry);
       }
     }
 
-    const steps=[...[...recordsByStep.entries()].sort((a,b)=>a[0]-b[0]).map(x=>x[1]),...fallbackRecords];
+    const sortedEntries=[...recordsByStep.entries()].sort((a,b)=>a[0]-b[0]);
+    const stepTimestamps=sortedEntries.map(([,s])=>parseDate(s.created_at||s.timestamp)||'');
+    const anyStepHasTs=stepTimestamps.some(Boolean);
+    const beforeAll=[];
+    const afterSlot=new Map();
+    for(const fb of fallbackEntries){
+      let slot=-1;
+      if(fb.ts&&anyStepHasTs){
+        for(let k=sortedEntries.length-1;k>=0;k--){
+          if(stepTimestamps[k]&&stepTimestamps[k]<=fb.ts){slot=k;break;}
+        }
+      }else if(fb.afterStepIndex!==null){
+        for(let k=sortedEntries.length-1;k>=0;k--){
+          if(sortedEntries[k][0]<=fb.afterStepIndex){slot=k;break;}
+        }
+      }
+      if(slot<0){beforeAll.push(fb);}
+      else{if(!afterSlot.has(slot))afterSlot.set(slot,[]);afterSlot.get(slot).push(fb);}
+    }
+    const sortFb=(a,b)=>(a.ts&&b.ts&&a.ts!==b.ts)?a.ts.localeCompare(b.ts):(a.order-b.order);
+    beforeAll.sort(sortFb);
+    const steps=beforeAll.map(e=>e.rec);
+    for(let k=0;k<sortedEntries.length;k++){
+      steps.push(sortedEntries[k][1]);
+      const extra=afterSlot.get(k);
+      if(extra){extra.sort(sortFb);steps.push(...extra.map(e=>e.rec));}
+    }
     const warnings=[];
     if(malformedLines>0)warnings.push('skipped_malformed_jsonl_lines:'+malformedLines);
+    if(fallbackEntries.length>0)warnings.push('antigravity_unordered_records:'+fallbackEntries.length);
 
     const messages=[];
     let prevMsgUuid=root;

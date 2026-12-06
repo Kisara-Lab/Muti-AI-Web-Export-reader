@@ -164,13 +164,22 @@ function grokExportCore(){
     const byId=new Map();
     for(const r of rawResponses)byId.set(r._id,r);
 
-    const parents=new Map();
+    const hasExplicitParents=rawResponses.some(r=>!!string(r.parent_response_id));
+    const parents=new Map(),parentRawIds=new Map();
+    let prevKey='';
     for(const r of rawResponses){
       const key=r._id;
       let parent=string(r.parent_response_id);
       if(parent===key){parent='';warnings.push('消息树存在循环 / Message tree cycle');}
-      if(!parent)parents.set(key,root);
-      else parents.set(key,prefix+parent);
+      const senderNorm=string(r.sender).toLowerCase();
+      const isAssistantOnly=senderNorm==='assistant'||senderNorm==='grok';
+      if(!parent){
+        if(prevKey&&(!hasExplicitParents||isAssistantOnly)){parentRawIds.set(key,prevKey);parents.set(key,prefix+prevKey);}
+        else{parentRawIds.set(key,'');parents.set(key,root);}
+      }else{
+        parentRawIds.set(key,parent);parents.set(key,prefix+parent);
+      }
+      prevKey=key;
     }
 
     for(const r of rawResponses){
@@ -254,7 +263,7 @@ function grokExportCore(){
       if(seen.has(current)){valid=false;break;}
       seen.add(current);
       path.unshift(prefix+current);
-      const parent=string(byId.get(current).parent_response_id);
+      const parent=parentRawIds.get(current)||'';
       if(parent&&!byId.has(parent))valid=false;
       current=parent;
     }

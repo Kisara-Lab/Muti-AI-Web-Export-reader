@@ -316,7 +316,10 @@ function claudeCodeExportCore(){
     const assistantMsgById=new Map(); // message.id -> { msg, turn, lastUsage, stopReason, rawModel }
     const seenToolUseIds=new Set();
     const seenToolResultIds=new Set();
-    const seenHumanNorms=new Set();
+    const seenHumanRecordIds=new Set();
+    let pendingQueuedHumanNorm='';
+    let lastHumanEcho=null;
+    let assistantActivitySinceHuman=false;
     const seenPlanNorms=new Set();
     const seenFallbackMsgIds=new Set();
     let lastInjectedKey='';
@@ -616,13 +619,19 @@ function claudeCodeExportCore(){
           const {cleaned,contextChunks}=extractInlineContextTags(rawText);
           if(att.commandMode==='prompt'||att.humanTurn===true){
             const norm=normDedupe(cleaned);
-            if(norm&&!seenHumanNorms.has(norm)){
+            const recId=trim(obj.uuid||'');
+            const isDupId=!!(recId&&seenHumanRecordIds.has(recId));
+            const isImmediateEcho=!assistantActivitySinceHuman&&!!lastHumanEcho&&lastHumanEcho.norm===norm&&(!ts||lastHumanEcho.ts===ts);
+            if(norm&&!isDupId&&!isImmediateEcho){
               telemetry.compaction.queuedPrompts++;
               flushTurn();
               if(!firstPromptCandidate&&cleaned)firstPromptCandidate=cleaned.split(/\r?\n/)[0].slice(0,90);
               for(const c of contextChunks)pendingPreUserBlocks.push({type:'injected_prompt_block',injection_source:'cc:context:'+c.tag,prompt:c.text});
               pushMessage('human',ts,[{type:'text',text:cleaned}],'');
-              seenHumanNorms.add(norm);
+              if(recId)seenHumanRecordIds.add(recId);
+              pendingQueuedHumanNorm=norm;
+              lastHumanEcho={norm,ts};
+              assistantActivitySinceHuman=false;
               currentTurn=startTurn(ts,defaultModel);
             }
           }else if(rawText.trim()){
@@ -752,6 +761,7 @@ function claudeCodeExportCore(){
                 is_error:isErr,
                 content:resBlocks
               });
+              assistantActivitySinceHuman=true;pendingQueuedHumanNorm='';lastHumanEcho=null;
 
               // Surface ExitPlanMode plan content as an Antigravity Plan Card
               if(toolName==='ExitPlanMode'&&!isErr){
@@ -786,11 +796,21 @@ function claudeCodeExportCore(){
           const plain=humanParts.filter(b=>b.type==='text').map(b=>b.text).join('\n\n').trim();
           const norm=normDedupe(plain);
           const hasImg=humanParts.some(b=>b.type==='image');
-          if((norm&&!seenHumanNorms.has(norm))||hasImg){
+          const recId=trim(obj.uuid||msg?.id||'');
+          const isDupId=!!(recId&&seenHumanRecordIds.has(recId));
+          const isQueuedEcho=!hasImg&&!!norm&&!assistantActivitySinceHuman&&pendingQueuedHumanNorm===norm;
+          const isImmediateEcho=!hasImg&&!!norm&&!assistantActivitySinceHuman&&!!lastHumanEcho&&lastHumanEcho.norm===norm&&!!ts&&lastHumanEcho.ts===ts;
+          if(isQueuedEcho){
+            pendingQueuedHumanNorm='';
+            if(recId)seenHumanRecordIds.add(recId);
+          }else if(!isDupId&&!isImmediateEcho&&(norm||hasImg)){
             flushTurn();
             if(!firstPromptCandidate&&plain)firstPromptCandidate=plain.split(/\r?\n/)[0].slice(0,90);
             pushMessage('human',ts,humanParts,'');
-            if(norm)seenHumanNorms.add(norm);
+            if(recId)seenHumanRecordIds.add(recId);
+            pendingQueuedHumanNorm='';
+            lastHumanEcho=norm?{norm,ts}:null;
+            assistantActivitySinceHuman=false;
             currentTurn=startTurn(ts,defaultModel);
           }
         }else if(!hasToolResult){
@@ -814,6 +834,9 @@ function claudeCodeExportCore(){
         }
 
         const t=ensureTurn(ts,rawModel!=='<synthetic>'?rawModel:'');
+        assistantActivitySinceHuman=true;
+        pendingQueuedHumanNorm='';
+        lastHumanEcho=null;
 
         if(msgId){
           let entry=assistantMsgById.get(msgId);
