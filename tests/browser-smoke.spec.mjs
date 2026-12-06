@@ -502,5 +502,41 @@ test('in-conversation cSearch searches code blocks and collapsed tool JSON while
     await expect(page.locator('#csearch-count')).toContainText('0');
   }
 
+  // Extend fixture for Unicode case-expansion, collapsed code block, closing panel animation, and lazy highlight guard
+  await page.evaluate(()=>{
+    document.getElementById('messages').innerHTML=''
+      +'<div class="msg-wrap">'
+      +'<div class="code-block is-collapsed"><div class="code-block-header"><span class="code-lang">js</span><button type="button" class="fbtn" data-ui-click="code-collapse" aria-expanded="false">展开</button></div>'
+      +'<div class="code-body" style="max-height:180px"><pre><code class="language-js">const x = "İ_UNICODE_HIT";\nconst deep = "COLLAPSED_CODE_HIT";</code></pre></div></div>'
+      +'<div class="tool-block"><div class="tool-head">tool</div><div class="tool-body" style="overflow:hidden"><pre><code class="language-json">{"token":"ANIM_PANEL_HIT"}</code></pre></div></div>'
+      +'</div>';
+    const animPanel=document.querySelector('#messages .tool-body');
+    let canceled=false;
+    animPanel._panelClosing=true;
+    animPanel._panelAnim={cancel(){canceled=true;animPanel._panelClosing=false;},_testCanceled:()=>canceled};
+    window.__animPanelRef=animPanel;
+  });
+
+  await page.evaluate(()=>cSearch('unicode_hit'));
+  await expect(page.locator('#csearch-count')).toHaveText('1 / 1');
+  await expect(page.locator('#messages mark.cs.active')).toHaveText('UNICODE_HIT');
+  expect(await page.locator('#messages .code-block').first().evaluate(el=>!el.classList.contains('is-collapsed'))).toBe(true);
+  await expect(page.locator('#messages [data-ui-click="code-collapse"]')).toHaveAttribute('aria-expanded','true');
+
+  // Lazy highlight must not clobber existing mark.cs hits while search is active
+  await page.evaluate(()=>initLazyHighlight(document.getElementById('messages')));
+  await expect(page.locator('#messages mark.cs.active')).toHaveText('UNICODE_HIT');
+
+  // Search hitting panel mid-close animation cancels animation and leaves panel visible
+  await page.evaluate(()=>cSearch('ANIM_PANEL_HIT'));
+  await expect(page.locator('#csearch-count')).toHaveText('1 / 1');
+  const animState=await page.evaluate(()=>({
+    canceled:window.__animPanelRef._panelAnim===null,
+    closing:window.__animPanelRef._panelClosing,
+    display:window.__animPanelRef.style.display,
+    headOpen:window.__animPanelRef.previousElementSibling.classList.contains('open')
+  }));
+  expect(animState).toEqual({canceled:true,closing:false,display:'',headOpen:true});
+
   expect(errors).toEqual([]);
 });

@@ -219,7 +219,7 @@ test('Kimi format detection scans past line 40 and warns/recovers plain user-ass
   assert.ok(recovered.conversation.importWarnings.some(w=>w.startsWith('kimi_detect_failed:')));
 });
 
-test('Kimi CLI generates deterministic fallback tool_use IDs across repeated parses (#89)',async()=>{
+test('Kimi CLI generates deterministic fallback tool_use IDs without collisions and links tool results (#89)',async()=>{
   const kimi=loadKimiCli();
   const ctxText=[
     {role:'user',content:'Run deterministic checks'},
@@ -227,17 +227,26 @@ test('Kimi CLI generates deterministic fallback tool_use IDs across repeated par
       role:'assistant',
       content:[{type:'text',text:'Checking files'}],
       tool_calls:[
+        {id:'tc_1_0',type:'function',function:{name:'ExplicitCollision',arguments:JSON.stringify({ok:true})}},
         {type:'function',function:{name:'ReadFile',arguments:JSON.stringify({path:'/workspace/det/a.txt'})}},
         {id:'call_explicit_1',type:'function',function:{name:'Shell',arguments:JSON.stringify({command:'ls'})}},
-        {type:'function',function:{name:'WriteFile',arguments:JSON.stringify({path:'/workspace/det/b.txt',content:'ok'})}}
+        {type:'function',function:{name:'WriteFile',arguments:JSON.stringify({path:'/workspace/det/b.txt',content:'ok'})}},
+        {type:'function',function:{name:'Glob',arguments:JSON.stringify({pattern:'*.js'})}}
       ]
     },
     {role:'tool',tool_call_id:'call_explicit_1',name:'Shell',content:'a.txt'},
+    {role:'user',content:'Interleaved note before delayed tool response'},
+    {role:'tool',tool_call_id:'call_from_tool_9',name:'WriteFile',content:'wrote b.txt'},
     {role:'_usage',usage:{input_other:10,output:5}}
   ].map(o=>JSON.stringify(o)).join('\n');
   const first=await kimi.parseSessionAsync(ctxText,{sessionId:'det-kimi-1',workDir:'/workspace/det'});
   const second=await kimi.parseSessionAsync(ctxText,{sessionId:'det-kimi-1',workDir:'/workspace/det'});
   assert.equal(JSON.stringify(first.conversation),JSON.stringify(second.conversation));
-  const toolUseIds=first.conversation.chat_messages.flatMap(m=>(m.content||[]).filter(b=>b.type==='tool_use').map(b=>b.id));
-  assert.deepEqual([...toolUseIds],['tc_1_0','call_explicit_1','tc_1_1']);
+  const msgs=first.conversation.chat_messages;
+  const toolUseIds=msgs.flatMap(m=>(m.content||[]).filter(b=>b.type==='tool_use').map(b=>b.id));
+  assert.deepEqual([...toolUseIds],['tc_1_0','tc_1_1','call_explicit_1','call_from_tool_9','tc_1_3']);
+  const assistantMsgs=msgs.filter(m=>m.sender==='assistant');
+  assert.equal(assistantMsgs.length,1);
+  const delayedRes=assistantMsgs[0].content.find(b=>b.type==='tool_result'&&b.tool_use_id==='call_from_tool_9');
+  assert.ok(delayedRes);
 });
