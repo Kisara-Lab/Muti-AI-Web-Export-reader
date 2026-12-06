@@ -97,6 +97,7 @@ function importWorkerMain(){
           }
           return currentFiles;
         };
+        const importWarnings=[],skippedFiles=[],degradedMetadata=[];
         if(file){
           id=await packageFingerprint([{file}],current,request);
           if(packages.has(id))return{duplicate:true,id,filename:file.name};
@@ -105,11 +106,12 @@ function importWorkerMain(){
           let rawFiles=stripWrapperRoot(archive.files);
           const rawNames=Object.keys(rawFiles).filter(n=>!rawFiles[n].dir&&!n.startsWith('__MACOSX/'));
           const innerZips=rawNames.filter(n=>/\.zip$/i.test(n));
-          const hasTopExport=rawNames.some(n=>/\.(?:json|jsonl|md)$/i.test(n));
-          if(!hasTopExport&&innerZips.length){
+          const hasTopPrimaryExport=rawNames.some(n=>!/\.zip$/i.test(n)&&(/(^|\/)(?:conversations(?:-\d+)?|memories|users|login_history|export_manifest)\.json$/i.test(n)||/(^|\/)projects\/[^/]+\.json$/i.test(n)||/\.jsonl$/i.test(n)));
+          if(!hasTopPrimaryExport&&innerZips.length){
             if(innerZips.length>32)throw new Error('ZIP archive contains too many nested ZIP files');
             const merged=Object.create(null);
-            let usedEntries=topStats.entries,usedBytes=topStats.totalUncompressed;
+            for(const [k,v]of Object.entries(rawFiles)){if(!v.dir&&!k.startsWith('__MACOSX/')&&!/\.zip$/i.test(k))merged[k]=v;}
+            let usedEntries=topStats.entries,usedBytes=topStats.totalUncompressed,convShardSuffix=1,renamedCount=0;
             for(const zipName of innerZips){
               await check(current);
               const sub=await JSZip.loadAsync(await rawFiles[zipName].async('arraybuffer'));
@@ -119,8 +121,27 @@ function importWorkerMain(){
               });
               usedEntries+=subStats.entries;usedBytes+=subStats.totalUncompressed;
               const subFiles=stripWrapperRoot(sub.files);
-              for(const [k,v]of Object.entries(subFiles)){if(!v.dir&&!k.startsWith('__MACOSX/')&&!/\.zip$/i.test(k)&&!merged[k])merged[k]=v;}
+              const zipPrefix=zipName.replace(/\.zip$/i,'').replace(/^\/+|\/+$/g,'')||'part';
+              for(const [k,v]of Object.entries(subFiles)){
+                if(v.dir||k.startsWith('__MACOSX/')||/\.zip$/i.test(k))continue;
+                if(innerZips.length>1&&/(^|\/)export_manifest\.json$/i.test(k)){
+                  let target=zipPrefix+'/'+k,suffixIdx=2;
+                  while(merged[target])target=zipPrefix+'-'+(suffixIdx++)+'/'+k;
+                  merged[target]=v;renamedCount++;continue;
+                }
+                if(!merged[k]){merged[k]=v;continue;}
+                if(/(^|\/)conversations(?:-\d+)?\.json$/i.test(k)){
+                  const slash=k.lastIndexOf('/'),dir=slash>=0?k.slice(0,slash+1):'';
+                  let target;do{target=dir+'conversations-'+(convShardSuffix++)+'.json';}while(merged[target]);
+                  merged[target]=v;renamedCount++;
+                }else{
+                  let target=zipPrefix+'/'+k,suffixIdx=2;
+                  while(merged[target])target=zipPrefix+'-'+(suffixIdx++)+'/'+k;
+                  merged[target]=v;renamedCount++;
+                }
+              }
             }
+            if(innerZips.length>1||renamedCount>0)importWarnings.push('nested_zip_merged:'+innerZips.length+(renamedCount?':renamed='+renamedCount:''));
             rawFiles=merged;
           }
           files=rawFiles;
@@ -138,7 +159,7 @@ function importWorkerMain(){
         }
         const entries=Object.keys(files).filter(n=>!files[n].dir&&!n.startsWith('__MACOSX/'));for(const name of entries){if(/^\/|^[A-Za-z]:/.test(name))throw new Error('Invalid export path');format.logicalPath(String(files[name].unsafeOriginalName||name).replace(/\\/g,'/').replace(/\/+/g,'/'));}
         let convs=entries.filter(n=>/(^|\/)conversations(?:-\d+)?\.json$/i.test(n)).sort((a,b)=>{const na=Number(/(\d+)\.json$/i.exec(a)?.[1]??-1),nb=Number(/(\d+)\.json$/i.exec(b)?.[1]??-1);return na-nb||a.localeCompare(b);});
-        const projects=[],memories=[],artifacts=[],users=[],logins=[],accounts=new Set(),mime=Object.create(null),resources=[],importWarnings=[],skippedFiles=[],degradedMetadata=[],gpt=gptExportCore(),grok=typeof grokExportCore==='function'?grokExportCore():null,pplx=typeof perplexityExportCore==='function'?perplexityExportCore():null,codex=typeof codexExportCore==='function'?codexExportCore():null,claudeCode=typeof claudeCodeExportCore==='function'?claudeCodeExportCore():null,antigravity=typeof antigravityExportCore==='function'?antigravityExportCore():null,geminiCli=typeof geminiCliExportCore==='function'?geminiCliExportCore():null,kimiCli=typeof kimiCliExportCore==='function'?kimiCliExportCore():null;let legacyMemory=null,gptManifest=false,sawZst=false,agPbSkipped=0,kimiCredsSkipped=0;const designs=[],codexConvs=[],codexProjects=new Map(),ccMetaByPath=new Map(),agPbtxtTitles=new Map(),agHistoryMap=new Map(),agBundles=new Map(),geminiSlugCwd=new Map(),geminiDirRoot=new Map(),kimiWorkDirMap=new Map(),kimiPlans=new Map(),kimiBundles=new Map();let kimiFallbackWorkDir='',kimiConfigSafe={},kimiLogParsed=null;
+        const projects=[],memories=[],artifacts=[],users=[],logins=[],accounts=new Set(),mime=Object.create(null),resources=[],gpt=gptExportCore(),grok=typeof grokExportCore==='function'?grokExportCore():null,pplx=typeof perplexityExportCore==='function'?perplexityExportCore():null,codex=typeof codexExportCore==='function'?codexExportCore():null,claudeCode=typeof claudeCodeExportCore==='function'?claudeCodeExportCore():null,antigravity=typeof antigravityExportCore==='function'?antigravityExportCore():null,geminiCli=typeof geminiCliExportCore==='function'?geminiCliExportCore():null,kimiCli=typeof kimiCliExportCore==='function'?kimiCliExportCore():null;let legacyMemory=null,gptManifest=false,sawZst=false,agPbSkipped=0,kimiCredsSkipped=0;const designs=[],codexConvs=[],codexProjects=new Map(),ccMetaByPath=new Map(),agPbtxtTitles=new Map(),agHistoryMap=new Map(),agBundles=new Map(),geminiSlugCwd=new Map(),geminiDirRoot=new Map(),kimiWorkDirMap=new Map(),kimiPlans=new Map(),kimiBundles=new Map();let kimiFallbackWorkDir='',kimiConfigSafe={},kimiLogParsed=null;
         const getAgBundle=cid=>{if(!agBundles.has(cid))agBundles.set(cid,{conversationId:cid,fullTexts:[],compactTexts:[],fullPath:'',compactPath:'',artifacts:new Map(),urls:new Map(),images:[],resolved:new Map(),metadata:new Map()});return agBundles.get(cid);};
         const getKimiBundle=(key,workDirHash='',sessionId='',agentId='')=>{if(!kimiBundles.has(key))kimiBundles.set(key,{key,workDirHash,sessionId,agentId,path:'',contextText:'',rotatedContexts:[],wireText:'',stateObj:null,workDir:''});return kimiBundles.get(key);};
         const brainIdFromPath=p=>{

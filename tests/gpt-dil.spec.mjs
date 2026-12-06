@@ -53,3 +53,29 @@ test('MapWidgetV2 gates OpenStreetMap tiles behind cv-remote-resources with no-r
   await tile.scrollIntoViewIfNeeded();
   await expect.poll(()=>osmRequests.length).toBeGreaterThan(0);
 });
+
+test('GenUI DIL keeps >32 cards in active conversation interactive and marks evicted cards visibly (#85)',async({page})=>{
+  await page.goto(pathToFileURL(path.resolve('viewer.html')).href);await page.route(/^https?:/,route=>route.abort());
+  const parts=Array.from({length:35},(_,i)=>`{@body const [n,setN] = DIL.useState(${i})}<box><title>Card ${i}</title><text>Val:{n}</text><button onClick={()=>setN(n+1)}>Inc ${i}</button></box>`);
+  const mapping={root:{parent:null,message:null}};
+  parts.forEach((p,i)=>{mapping['m'+i]={parent:i?'m'+(i-1):'root',message:{id:'m'+i,create_time:1700000000+i,author:{role:'assistant'},content:{content_type:'text',parts:[p]},metadata:{content_references:[{type:'client_defined_widget'}]}}};});
+  const conversation={id:'dil-many',title:'Many DIL Cards',current_node:'m34',mapping};
+  const zip=new JSZip();zip.file('conversations.json',JSON.stringify([conversation]));
+  await page.setInputFiles('#zip-input',{name:'dil-many.zip',mimeType:'application/zip',buffer:await zip.generateAsync({type:'nodebuffer'})});
+  await page.waitForFunction(()=>allConvs.length===1);
+  await page.evaluate(()=>openConv('gpt:dil-many'));
+  await expect(page.locator('[data-gpt-program]')).toHaveCount(35);
+  const firstCard=page.locator('[data-gpt-program]').first();
+  await expect(firstCard).toContainText('Val:0');
+  await firstCard.getByRole('button',{name:'Inc 0'}).click();
+  await expect(firstCard).toContainText('Val:1');
+
+  await page.evaluate(()=>{
+    const key=document.querySelector('[data-gpt-program]')?.dataset.gptProgram;
+    gptDilPrograms.delete(key);
+  });
+  await firstCard.getByRole('button',{name:'Inc 0'}).click();
+  await expect(firstCard).toHaveAttribute('data-gpt-expired','1');
+  await expect(firstCard).toHaveAttribute('aria-disabled','true');
+  await expect(firstCard.locator('.gpt-dil-expired-badge')).toHaveCount(1);
+});

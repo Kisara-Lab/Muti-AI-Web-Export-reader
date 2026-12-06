@@ -186,3 +186,47 @@ test('codex format handles modern PascalCase item_completed, runtime context wra
   assert.equal(execRes.content[0].text.includes('"chunk_id"'),false);
 });
 
+test('codex keeps repeated identical user prompts while deduplicating forward and reverse mirrors (#81)',async()=>{
+  const [{default:fs},{default:vm}]=await Promise.all([import('node:fs'),import('node:vm')]);
+  const ctx=vm.createContext({});
+  vm.runInContext(fs.readFileSync(new URL('../src/codex-format.js',import.meta.url),'utf8'),ctx);
+  const core=ctx.codexExportCore();
+  const lines=[
+    {timestamp:'2026-03-01T10:00:00Z',type:'session_meta',payload:{id:'sess-repeat-mirror',cwd:'/workspace/app'}},
+    // Repeated identical user prompt via event_msg (across turns and consecutively)
+    {timestamp:'2026-03-01T10:00:01Z',type:'event_msg',payload:{type:'user_message',id:'ev-1',message:'继续'}},
+    {timestamp:'2026-03-01T10:00:02Z',type:'event_msg',payload:{type:'agent_message',message:'第一步已完成'}},
+    {timestamp:'2026-03-01T10:00:03Z',type:'event_msg',payload:{type:'user_message',id:'ev-2',message:'继续'}},
+    {timestamp:'2026-03-01T10:00:04Z',type:'event_msg',payload:{type:'user_message',id:'ev-3',message:'继续'}},
+    {timestamp:'2026-03-01T10:00:05Z',type:'event_msg',payload:{type:'agent_message',message:'第二步已完成'}},
+    // Repeated prompt via item_completed
+    {timestamp:'2026-03-01T10:00:06Z',type:'event_msg',payload:{type:'item_completed',item:{type:'userMessage',id:'ic-1',text:'重跑上面那条'}}},
+    {timestamp:'2026-03-01T10:00:07Z',type:'event_msg',payload:{type:'agent_message',message:'重跑结果 A'}},
+    {timestamp:'2026-03-01T10:00:08Z',type:'event_msg',payload:{type:'item_completed',item:{type:'userMessage',id:'ic-2',text:'重跑上面那条'}}},
+    {timestamp:'2026-03-01T10:00:09Z',type:'event_msg',payload:{type:'agent_message',message:'重跑结果 B'}},
+    // Forward cross-channel mirror (response_item -> developer context -> event_msg) deduplicated
+    {timestamp:'2026-03-01T10:00:10Z',type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'检查 Mirror 正向'}]}},
+    {timestamp:'2026-03-01T10:00:10Z',type:'response_item',payload:{type:'message',role:'developer',content:[{type:'input_text',text:'<environment_context>ctx</environment_context>'}]}},
+    {timestamp:'2026-03-01T10:00:10Z',type:'event_msg',payload:{type:'user_message',message:'检查 Mirror 正向'}},
+    {timestamp:'2026-03-01T10:00:11Z',type:'event_msg',payload:{type:'agent_message',message:'正向完成'}},
+    // Reverse cross-channel mirror (event_msg -> runtime context -> response_item) deduplicated
+    {timestamp:'2026-03-01T10:00:12Z',type:'event_msg',payload:{type:'user_message',message:'检查 Mirror 反向'}},
+    {timestamp:'2026-03-01T10:00:12Z',type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'<environment_context>sync</environment_context>'}]}},
+    {timestamp:'2026-03-01T10:00:12Z',type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'检查 Mirror 反向'}]}},
+    {timestamp:'2026-03-01T10:00:13Z',type:'event_msg',payload:{type:'agent_message',message:'反向完成'}}
+  ].map(o=>JSON.stringify(o)).join('\n');
+  const {conversation}=core.parseRolloutText(lines);
+  const humanTexts=conversation.chat_messages
+    .filter(m=>m.sender==='human')
+    .map(m=>m.content.filter(b=>b.type==='text').map(b=>b.text).join('\n'));
+  assert.deepEqual([...humanTexts],[
+    '继续',
+    '继续',
+    '继续',
+    '重跑上面那条',
+    '重跑上面那条',
+    '检查 Mirror 正向',
+    '检查 Mirror 反向'
+  ]);
+});
+

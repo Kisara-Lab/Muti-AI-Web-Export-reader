@@ -220,3 +220,71 @@ test('redaction dialog treats translated HTML as text',async({page})=>{
   await load(page,2);await page.evaluate(()=>{currentLang='en';EN['脱敏预览']='<b data-injected="title">literal title</b>';EN['标准脱敏']='<i data-injected="style">literal style</i>';EN['未发现异常']='<img data-injected="empty" src="invalid">';void redactionDialog({name:'Synthetic',chat_messages:[]});});
   const modal=page.locator('#redaction-modal');await expect(modal.locator('[data-action="export"]')).toBeEnabled();await expect(modal.locator('[data-injected]')).toHaveCount(0);await expect(modal.locator('h2')).toContainText('<b data-injected="title">');await expect(modal.locator('.redaction-results')).toContainText('<img data-injected="empty"');await page.keyboard.press('Escape');
 });
+
+test('renderReaderWindow ignores stale errors and preserves messages with in-place retry (#87)',async({page})=>{
+  await load(page,2);
+  await page.evaluate(()=>openConv('small'));
+  await page.waitForFunction(()=>messageRenderState.total===2&&document.querySelectorAll('#messages > *').length>0);
+  const staleResult=await page.evaluate(async()=>{
+    const beforeHtml=document.getElementById('messages').innerHTML;
+    const origFeatureRequest=featureRequest;
+    let rejectStale;
+    let patched=true;
+    featureRequest=(kind,type,payload,progress)=>{
+      if(patched&&kind==='reader'&&type==='window'){
+        patched=false;
+        return new Promise((_,reject)=>{rejectStale=reject;});
+      }
+      return origFeatureRequest(kind,type,payload,progress);
+    };
+    const pending=renderReaderWindow();
+    await new Promise(r=>setTimeout(r,20));
+    readerWindowVersion++;
+    rejectStale(new Error('Stale synthetic failure'));
+    await pending;
+    featureRequest=origFeatureRequest;
+    return{notices:document.querySelectorAll('#messages .reader-error-notice').length,preserved:document.getElementById('messages').innerHTML===beforeHtml};
+  });
+  expect(staleResult).toEqual({notices:0,preserved:true});
+
+  const activeState=await page.evaluate(async()=>{
+    window.__openConvCalls=0;
+    const origOpenConv=openConv;
+    openConv=(...args)=>{window.__openConvCalls++;return origOpenConv(...args);};
+    const previous=featureWorkers.get('reader');
+    window.__previousReaderWorker=previous;
+    const origPost=previous.worker.postMessage.bind(previous.worker);
+    let crashed=false;
+    previous.worker.postMessage=(msg,transfer)=>{
+      if(!crashed&&msg&&msg.type==='window'){
+        crashed=true;
+        previous.worker.onerror({message:'Synthetic reader crash'});
+        return;
+      }
+      return origPost(msg,transfer);
+    };
+    await renderReaderWindow();
+    const root=document.getElementById('messages');
+    return{
+      workerCleared:!featureWorkers.has('reader'),
+      firstIsNotice:!!root.firstElementChild?.classList.contains('reader-error-notice'),
+      noticeCount:root.querySelectorAll('.reader-error-notice').length,
+      preservedChildren:root.querySelectorAll(':scope > *:not(.reader-error-notice)').length,
+      hasRetryBtn:!!root.querySelector('.reader-error-notice button')
+    };
+  });
+  expect(activeState.workerCleared).toBe(true);
+  expect(activeState.firstIsNotice).toBe(true);
+  expect(activeState.noticeCount).toBe(1);
+  expect(activeState.preservedChildren).toBeGreaterThan(0);
+  expect(activeState.hasRetryBtn).toBe(true);
+
+  await page.locator('#messages .reader-error-notice button').click();
+  await page.waitForFunction(()=>document.querySelectorAll('#messages .reader-error-notice').length===0&&featureWorkers.has('reader')&&document.querySelectorAll('#messages > *').length>0);
+  const recovered=await page.evaluate(()=>({
+    openConvCalls:window.__openConvCalls,
+    replaced:featureWorkers.get('reader')!==window.__previousReaderWorker,
+    total:messageRenderState.total
+  }));
+  expect(recovered).toEqual({openConvCalls:0,replaced:true,total:2});
+});

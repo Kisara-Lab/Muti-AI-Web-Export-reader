@@ -145,10 +145,11 @@ function perplexityExportCore(){
 
   function parseSheetRows(xml,sharedStrings=[]){
     const rows=[];
-    for(const rowMatch of string(xml).matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/gi)){
+    for(const rowMatch of string(xml).matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/gi)){
+      if(rowMatch[2]==null)continue;
       const cells=[];
-      for(const cellMatch of rowMatch[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/gi)){
-        const attrs=cellMatch[1],body=cellMatch[2];
+      for(const cellMatch of rowMatch[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/gi)){
+        const attrs=cellMatch[1],body=cellMatch[2]??'';
         const rMatch=/\br="([^"]+)"/i.exec(attrs),tMatch=/\bt="([^"]+)"/i.exec(attrs);
         const idx=rMatch?colIndex(rMatch[1]):cells.length;
         const type=tMatch?tMatch[1]:'';
@@ -158,7 +159,7 @@ function perplexityExportCore(){
         }else{
           const vMatch=/<v\b[^>]*>([\s\S]*?)<\/v>/i.exec(body);
           const rawVal=vMatch?unescapeXml(vMatch[1]):'';
-          if(type==='s'){
+          if(type==='s'&&rawVal.trim()!==''){
             const si=Number(rawVal);
             value=Number.isInteger(si)&&sharedStrings[si]!==undefined?sharedStrings[si]:rawVal;
           }else{

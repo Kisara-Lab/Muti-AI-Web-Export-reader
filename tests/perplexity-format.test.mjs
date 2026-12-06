@@ -152,3 +152,34 @@ test('perplexity format matches XLSX sheet names case-insensitively (#55)',()=>{
   assert.equal(parsed.projects[0].name,'Lower Space');
   assert.deepEqual([...parsed.warnings],[]);
 });
+
+test('perplexity format handles self-closing empty XLSX cells without swallowing or shifting later columns (#82)',()=>{
+  const pplx=loadPerplexity();
+  const workbookXml='<workbook><sheets><sheet sheetId="1" name="Collections &amp; Shared Content" r:id="rId1"/><sheet sheetId="2" name="Account Information" r:id="rId2"/></sheets></workbook>';
+  const relsXml='<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>';
+  const sharedStringsXml='<sst><si><t>FirstVal</t></si><si><t>ThirdVal</t></si><si><t>FourthVal</t></si></sst>';
+  const sheet1='<worksheet><sheetData>'
+    +'<row r="1"><c r="A1" t="inlineStr"><is><t>COLLECTION_ID</t></is></c><c r="B1" t="inlineStr"><is><t>DESCRIPTION</t></is></c><c r="C1" t="inlineStr"><is><t>TITLE</t></is></c><c r="D1" t="inlineStr"><is><t>EXTRA</t></is></c></row>'
+    +'<row r="2"><c r="A2" t="n"><v>99</v></c><c r="B2" t="s"/><c r="C2" t="s"><v>1</v></c></row>'
+    +'<row r="3"><c r="A3" t="n"><v>100</v></c><c r="B3" s="1"/><c r="C3" t="inlineStr"><is><t>InlineTitle</t></is></c></row>'
+    +'<row r="4"><c r="A4" t="n"><v>101</v></c><c r="B4" s="1"/><c r="C4" s="2"/><c r="D4" t="s"><v>2</v></c></row>'
+    +'</sheetData></worksheet>';
+  const sheet2='<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>USERNAME</t></is></c><c r="B1" t="inlineStr"><is><t>EMAIL</t></is></c></row><row r="2"><c r="A2" t="s"/><c r="B2" t="inlineStr"><is><t>user@example.test</t></is></c></row></sheetData></worksheet>';
+  const parsed=pplx.parseWorkbook({
+    workbookXml,
+    relsXml,
+    sharedStringsXml,
+    sheets:{
+      'xl/worksheets/sheet1.xml':sheet1,
+      'xl/worksheets/sheet2.xml':sheet2
+    }
+  });
+  assert.equal(parsed.projects.length,3);
+  assert.equal(parsed.projects[0].name,'ThirdVal');
+  assert.equal(parsed.projects[0].description,'');
+  assert.equal(parsed.projects[1].name,'InlineTitle');
+  assert.equal(parsed.projects[2].name,'Perplexity Space 101');
+  assert.deepEqual([...parsed.accounts],['perplexity:user@example.test']);
+  assert.equal(parsed.users[0].uuid,'perplexity:user@example.test');
+  assert.equal(parsed.users[0].username,'');
+});

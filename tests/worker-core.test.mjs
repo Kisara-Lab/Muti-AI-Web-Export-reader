@@ -185,3 +185,19 @@ test('worker-core sanitizeFilename blocks control chars, illegal separators, tra
   assert.equal(core.sanitizeFilename('___','fallback'),'fallback');
   assert.equal(core.sanitizeFilename('a'.repeat(50),'fallback',10),'a'.repeat(10));
 });
+
+test('analysis-core sets peakHour to null when records are empty or lack valid timestamps (#86)',async()=>{
+  const [{default:fs},{default:vm}]=await Promise.all([import('node:fs'),import('node:vm')]);
+  const acCtx=vm.createContext({URL});
+  vm.runInContext(fs.readFileSync(new URL('../src/analysis-core.js',import.meta.url),'utf8'),acCtx);
+  const ac=acCtx.archiveAnalysisCore();
+  const empty=await ac.calculateAnalytics([],x=>x);
+  assert.equal(empty.messages,0);
+  assert.equal(empty.peakHour,null);
+  const invalidOnly=await ac.calculateAnalytics([{meta:{uuid:'inv-1',name:'Invalid'},conv:{uuid:'inv-1',name:'Invalid',chat_messages:[{sender:'human',created_at:'not-a-date',content:[{type:'text',text:'hi'}]}]}}],r=>r.conv);
+  assert.equal(invalidOnly.messages,1);
+  assert.equal(invalidOnly.peakHour,null);
+  const timed=await ac.calculateAnalytics([{meta:{uuid:'tm-1',name:'Timed'},conv:{uuid:'tm-1',name:'Timed',chat_messages:[{sender:'human',created_at:'2026-01-10T14:20:00',content:[{type:'text',text:'hi'}]}]}}],r=>r.conv);
+  assert.equal(timed.messages,1);
+  assert.equal(timed.peakHour,14);
+});
