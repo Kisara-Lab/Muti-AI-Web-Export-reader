@@ -491,11 +491,28 @@ function geminiCliExportCore(){
     }
 
     const activeMsgs=materializeRecordList(activeRecords,root,'');
-    const branchMsgs=[];
+    const branchesByAnchor=new Map();
     rewoundBranches.forEach((br,bi)=>{
-      branchMsgs.push(...materializeRecordList(br.records,br.anchorId,'-rewind'+bi));
+      const key=br.anchorId||root;
+      if(!branchesByAnchor.has(key))branchesByAnchor.set(key,[]);
+      branchesByAnchor.get(key).push({bi,br});
     });
-    const allMessages=[...activeMsgs,...branchMsgs];
+    const allMessages=[];
+    const appendBranchesFor=anchor=>{
+      const listForAnchor=branchesByAnchor.get(anchor);
+      if(!listForAnchor)return;
+      branchesByAnchor.delete(anchor);
+      for(const {bi,br}of listForAnchor){
+        allMessages.push(...materializeRecordList(br.records,br.anchorId||anchor,'-rewind'+bi));
+      }
+    };
+    appendBranchesFor(root);
+    for(const msg of activeMsgs){
+      allMessages.push(msg);
+      appendBranchesFor(msg.uuid);
+    }
+    for(const remainingAnchor of [...branchesByAnchor.keys()])appendBranchesFor(remainingAnchor);
+    if(rewoundBranches.length>0)warnings.push('gemini_rewind_branch_moved:'+rewoundBranches.length);
 
     if(rewindCount>0){
       telemetryEvents.push({

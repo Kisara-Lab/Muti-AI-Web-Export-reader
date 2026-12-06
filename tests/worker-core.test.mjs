@@ -173,3 +173,15 @@ test('data worker reset notifies all consumer ports and worker runtime enforces 
   assert.match(errMsg?.error||'',/timed out/);
   rtCh.port2.close();
 });
+
+test('worker-core sanitizeFilename blocks control chars, illegal separators, trailing dots, and Windows reserved names (#67)',()=>{
+  assert.equal(core.sanitizeFilename('hello<world>:a/b\\c?.md'),'hello_world__a_b_c_.md');
+  assert.equal(core.sanitizeFilename('CON'),'_CON');
+  assert.equal(core.sanitizeFilename('nul.txt'),'_nul.txt');
+  assert.equal(core.sanitizeFilename('CON.tar.gz'),'_CON.tar.gz');
+  assert.equal(core.sanitizeFilename('LPT9.md'),'_LPT9.md');
+  assert.equal(core.sanitizeFilename('   ...report\u0000name...   '),'report name');
+  assert.equal(core.sanitizeFilename('...','fallback'),'fallback');
+  assert.equal(core.sanitizeFilename('___','fallback'),'fallback');
+  assert.equal(core.sanitizeFilename('a'.repeat(50),'fallback',10),'a'.repeat(10));
+});

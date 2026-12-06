@@ -226,14 +226,15 @@ function perplexityExportCore(){
       const norm=string(k).replace(/\\/g,'/').replace(/^\/+/,'').toLowerCase();
       sheetLookup.set(norm,xml);
     }
-    const byName=Object.create(null);
+    const byName=Object.create(null),byNameLower=Object.create(null);
+    const setSheet=(name,rows)=>{byName[name]=rows;const low=string(name).trim().toLowerCase();if(low)byNameLower[low]=rows;};
     if(rels.size>0){
       for(const def of sheetDefs){
         const rel=def.rid?rels.get(def.rid):null;
         if(!rel){warnings.push('xlsx_sheet_unmapped:'+def.name);continue;}
         if(/chartsheet|dialogsheet/i.test(rel.type)){warnings.push('xlsx_non_worksheet_skipped:'+def.name);continue;}
         const xml=sheetLookup.get(rel.target);
-        if(xml)byName[def.name]=rowsToObjects(parseSheetRows(xml,shared));
+        if(xml)setSheet(def.name,rowsToObjects(parseSheetRows(xml,shared)));
         else warnings.push('xlsx_sheet_unmapped:'+def.name);
       }
     }else{
@@ -247,19 +248,22 @@ function perplexityExportCore(){
       }
       orderedKeys.forEach((key,idx)=>{
         const name=sheetDefs[idx]?.name;
-        if(!name){warnings.push('xlsx_sheet_unmapped:'+key);byName[key]=rowsToObjects(parseSheetRows(sheets[key],shared));return;}
-        byName[name]=rowsToObjects(parseSheetRows(sheets[key],shared));
+        if(!name){warnings.push('xlsx_sheet_unmapped:'+key);setSheet(key,rowsToObjects(parseSheetRows(sheets[key],shared)));return;}
+        setSheet(name,rowsToObjects(parseSheetRows(sheets[key],shared)));
       });
       for(let i=orderedKeys.length;i<sheetDefs.length;i++)warnings.push('xlsx_sheet_unmapped:'+sheetDefs[i].name);
     }
-    if(sheetDefs.length>0&&!byName['User Profile']&&!byName['Account Information']&&!byName['User Preferences']){
+    const profileRows=byNameLower['user profile']||null;
+    const prefsRows=byNameLower['user preferences']||null;
+    const accountRows=byNameLower['account information']||null;
+    if(sheetDefs.length>0&&!profileRows&&!accountRows&&!prefsRows){
       warnings.push('xlsx_missing_sheet:User Profile');
     }
 
-    const profile=byName['User Profile']?.[0]||null;
-    const prefs=byName['User Preferences']?.[0]||null;
-    const account=byName['Account Information']?.[0]||null;
-    const collections=byName['Collections & Shared Content']||[];
+    const profile=profileRows?.[0]||null;
+    const prefs=prefsRows?.[0]||null;
+    const account=accountRows?.[0]||null;
+    const collections=byNameLower['collections & shared content']||[];
 
     const users=[],accounts=[],projects=[];
     const rawUserId=string(profile?.USER_ID||prefs?.USER_ID||account?.USERNAME||account?.EMAIL).trim();

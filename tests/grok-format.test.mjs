@@ -178,3 +178,32 @@ test('grok format converts steps, tools, web search, attachments, branching leaf
   assert.equal(auth.users[0].sourcePlatform,'grok');
   assert.equal(auth.logins[0].ip_address,'198.51.100.1');
 });
+
+test('grok format chains flat responses sequentially when parent_response_id is omitted (#57)',async()=>{
+  const grok=loadGrok();
+  const core=loadWorkerCore();
+  const responses=[
+    {response:{_id:'r1',sender:'human',message:'First prompt',create_time:'2026-05-01T10:00:01Z'}},
+    {response:{_id:'r2',sender:'assistant',message:'First answer',create_time:'2026-05-01T10:00:02Z'}},
+    {response:{_id:'r3',sender:'human',message:'Follow up',create_time:'2026-05-01T10:01:00Z'}},
+    {response:{_id:'r4',sender:'assistant',message:'Follow up answer',create_time:'2026-05-01T10:01:05Z'}}
+  ];
+  const conv=grok.convert({
+    conversation:{id:'conv-flat-1',title:'Flat Grok Chat',create_time:'2026-05-01T10:00:00Z',modify_time:'2026-05-01T10:05:00Z',leaf_response_id:'r4'},
+    responses
+  });
+  assert.deepEqual([...conv.chat_messages.map(m=>m.originalId)],['r1','r2','r3','r4']);
+  assert.deepEqual([...conv.defaultPath],['grok:conv-flat-1:r1','grok:conv-flat-1:r2','grok:conv-flat-1:r3','grok:conv-flat-1:r4']);
+  const tree=core.tree(conv);
+  assert.deepEqual([...tree.messages.map(m=>m.originalId)],['r1','r2','r3','r4']);
+  const md=await core.markdown(conv,'longest',{},async()=>{});
+  assert.match(md,/First prompt/);
+  assert.match(md,/Follow up answer/);
+
+  const convNoLeaf=grok.convert({
+    conversation:{id:'conv-flat-1',title:'Flat Grok Chat',create_time:'2026-05-01T10:00:00Z',modify_time:'2026-05-01T10:05:00Z'},
+    responses
+  });
+  assert.deepEqual([...convNoLeaf.defaultPath],[]);
+  assert.deepEqual([...core.tree(convNoLeaf).messages.map(m=>m.originalId)],['r1','r2','r3','r4']);
+});

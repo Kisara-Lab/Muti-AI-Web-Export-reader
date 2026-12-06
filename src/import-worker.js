@@ -138,7 +138,7 @@ function importWorkerMain(){
         }
         const entries=Object.keys(files).filter(n=>!files[n].dir&&!n.startsWith('__MACOSX/'));for(const name of entries){if(/^\/|^[A-Za-z]:/.test(name))throw new Error('Invalid export path');format.logicalPath(String(files[name].unsafeOriginalName||name).replace(/\\/g,'/').replace(/\/+/g,'/'));}
         let convs=entries.filter(n=>/(^|\/)conversations(?:-\d+)?\.json$/i.test(n)).sort((a,b)=>{const na=Number(/(\d+)\.json$/i.exec(a)?.[1]??-1),nb=Number(/(\d+)\.json$/i.exec(b)?.[1]??-1);return na-nb||a.localeCompare(b);});
-        const projects=[],memories=[],artifacts=[],users=[],logins=[],accounts=new Set(),mime=Object.create(null),resources=[],gpt=gptExportCore(),grok=typeof grokExportCore==='function'?grokExportCore():null,pplx=typeof perplexityExportCore==='function'?perplexityExportCore():null,codex=typeof codexExportCore==='function'?codexExportCore():null,claudeCode=typeof claudeCodeExportCore==='function'?claudeCodeExportCore():null,antigravity=typeof antigravityExportCore==='function'?antigravityExportCore():null,geminiCli=typeof geminiCliExportCore==='function'?geminiCliExportCore():null,kimiCli=typeof kimiCliExportCore==='function'?kimiCliExportCore():null;let legacyMemory=null,gptManifest=false,sawZst=false,agPbSkipped=0,kimiCredsSkipped=0;const designs=[],codexConvs=[],codexProjects=new Map(),ccMetaByPath=new Map(),agPbtxtTitles=new Map(),agHistoryMap=new Map(),agBundles=new Map(),geminiSlugCwd=new Map(),geminiDirRoot=new Map(),kimiWorkDirMap=new Map(),kimiPlans=new Map(),kimiBundles=new Map();let kimiFallbackWorkDir='',kimiConfigSafe={},kimiLogParsed=null;
+        const projects=[],memories=[],artifacts=[],users=[],logins=[],accounts=new Set(),mime=Object.create(null),resources=[],importWarnings=[],skippedFiles=[],degradedMetadata=[],gpt=gptExportCore(),grok=typeof grokExportCore==='function'?grokExportCore():null,pplx=typeof perplexityExportCore==='function'?perplexityExportCore():null,codex=typeof codexExportCore==='function'?codexExportCore():null,claudeCode=typeof claudeCodeExportCore==='function'?claudeCodeExportCore():null,antigravity=typeof antigravityExportCore==='function'?antigravityExportCore():null,geminiCli=typeof geminiCliExportCore==='function'?geminiCliExportCore():null,kimiCli=typeof kimiCliExportCore==='function'?kimiCliExportCore():null;let legacyMemory=null,gptManifest=false,sawZst=false,agPbSkipped=0,kimiCredsSkipped=0;const designs=[],codexConvs=[],codexProjects=new Map(),ccMetaByPath=new Map(),agPbtxtTitles=new Map(),agHistoryMap=new Map(),agBundles=new Map(),geminiSlugCwd=new Map(),geminiDirRoot=new Map(),kimiWorkDirMap=new Map(),kimiPlans=new Map(),kimiBundles=new Map();let kimiFallbackWorkDir='',kimiConfigSafe={},kimiLogParsed=null;
         const getAgBundle=cid=>{if(!agBundles.has(cid))agBundles.set(cid,{conversationId:cid,fullTexts:[],compactTexts:[],fullPath:'',compactPath:'',artifacts:new Map(),urls:new Map(),images:[],resolved:new Map(),metadata:new Map()});return agBundles.get(cid);};
         const getKimiBundle=(key,workDirHash='',sessionId='',agentId='')=>{if(!kimiBundles.has(key))kimiBundles.set(key,{key,workDirHash,sessionId,agentId,path:'',contextText:'',rotatedContexts:[],wireText:'',stateObj:null,workDir:''});return kimiBundles.get(key);};
         const brainIdFromPath=p=>{
@@ -174,7 +174,7 @@ function importWorkerMain(){
                   if(typeof slug==='string'&&slug)geminiSlugCwd.set(slug,absPath);
                 }
               }
-            }catch{}
+            }catch(error){const reason=error?.message||'Invalid JSON';degradedMetadata.push({name,reason});importWarnings.push('degraded_metadata:'+name+':'+reason);}
           }else if(/(?:^|\/)\.project_root$/i.test(name)){
             try{
               const rootTxt=String(await files[name].async('text')||'').trim();
@@ -289,7 +289,8 @@ function importWorkerMain(){
               }
               const parsedWb=pplx.parseWorkbook({workbookXml,relsXml,sharedStringsXml,sheets});
               users.push(...parsedWb.users);projects.push(...parsedWb.projects);for(const acc of parsedWb.accounts)accounts.add(acc);
-            }catch(error){if(/ZIP .* limit|safe compression ratio|too many nested/i.test(error?.message||''))throw error;}
+              if(Array.isArray(parsedWb.warnings)&&parsedWb.warnings.length)for(const w of parsedWb.warnings)importWarnings.push(name+': '+w);
+            }catch(error){if(error?.canceled||/ZIP .* limit|safe compression ratio|too many nested/i.test(error?.message||''))throw error;const reason=error?.message||String(error);skippedFiles.push({name,reason});importWarnings.push('xlsx_parse_failed:'+name+':'+reason);}
             continue;
           }
           if(/\.jsonl\.zst$/i.test(name)){sawZst=true;continue;}
@@ -338,9 +339,14 @@ function importWorkerMain(){
                 if(parsedCodex&&parsedCodex.conversation){
                   codexConvs.push(parsedCodex.conversation);
                   if(parsedCodex.project&&!codexProjects.has(parsedCodex.project.uuid))codexProjects.set(parsedCodex.project.uuid,parsedCodex.project);
+                  handled=true;
                 }
               }
-            }catch(error){if(error?.canceled)throw error;}
+              if(!handled&&jsonlText.trim()){
+                skippedFiles.push({name,reason:'unrecognized_jsonl'});
+                importWarnings.push('jsonl_unrecognized:'+name);
+              }
+            }catch(error){if(error?.canceled)throw error;const reason=error?.message||String(error);skippedFiles.push({name,reason});importWarnings.push('jsonl_parse_failed:'+name+':'+reason);}
             continue;
           }
           if(/\.md$/i.test(name)){
@@ -351,7 +357,7 @@ function importWorkerMain(){
             continue;
           }
           if(!/\.json$/i.test(name))continue;
-          let value;try{value=parseJsonText(await files[name].async('text'));}catch{if(/(^|\/)(?:projects\/|users\.json|login_history\.json|artifacts\/)/i.test(name))throw new Error('Invalid JSON: '+name);continue;}
+          let value;try{value=parseJsonText(await files[name].async('text'));}catch(error){if(/(^|\/)(?:users\.json|login_history\.json)$/i.test(name))throw new Error('Invalid JSON: '+name);if(/(^|\/)(?:projects\/|artifacts\/)/i.test(name)){const reason=error?.message||('Invalid JSON: '+name);degradedMetadata.push({name,reason});importWarnings.push('degraded_metadata:'+name+':'+reason);}continue;}
           if(geminiCli&&geminiCli.isGeminiCliJson(value)){
             const slugM=/tmp\/([^/]+)\/chats\//i.exec(name);
             const dirPrefix=name.replace(/\/chats\/[^]*$/i,'');
@@ -375,13 +381,13 @@ function importWorkerMain(){
           }
           if(gpt.isConversation(value)||Array.isArray(value)&&value.length&&value.every(item=>gpt.isConversation(item))){if(gptManifest)throw new Error('GPT conversations outside declared shards');convs.push(name);continue;}
           if(/(^|\/)user\.json$/i.test(name)&&value&&typeof value==='object'&&!Array.isArray(value)){users.push({...value,sourcePlatform:'gpt'});if(value.id)accounts.add('gpt:'+value.id);continue;}
-          if(/(^|\/)projects\/[^/]+\.json$/i.test(name)){if(!value||typeof value.uuid!=='string'||!value.uuid||typeof value.name!=='string')throw new Error('Invalid project metadata');projects.push(value);continue;}
+          if(/(^|\/)projects\/[^/]+\.json$/i.test(name)){if(!value||typeof value.uuid!=='string'||!value.uuid||typeof value.name!=='string'){const reason='Invalid project metadata';degradedMetadata.push({name,reason});importWarnings.push('degraded_metadata:'+name+':'+reason);continue;}projects.push(value);continue;}
           if(value?.memory_files){memories.push(...format.memoryFiles(value,filename));if(value.account_uuid)accounts.add(value.account_uuid);continue;}
           if(/(^|\/)memories\.json$/i.test(name)){legacyMemory=(Array.isArray(value)?value[0]:value)||null;continue;}
           if(/(^|\/)users\.json$/i.test(name)){if(!Array.isArray(value)||value.some(u=>!u||typeof u!=='object'))throw new Error('Invalid account metadata');users.push(...value);for(const user of users)if(user.uuid)accounts.add(user.uuid);continue;}
           if(/(^|\/)login_history\.json$/i.test(name)){if(!Array.isArray(value?.login_events)||value.login_events.some(l=>!l||typeof l!=='object'))throw new Error('Invalid login metadata');logins.push(...value.login_events);for(const login of logins)if(login.account_uuid)accounts.add(login.account_uuid);continue;}
           if(/(^|\/)artifacts\/[^/]+\/artifact\.json$/i.test(name)){
-            if(!value.id||!Array.isArray(value.versions)||value.versions.some(v=>!v||typeof v.id!=='string'||!/^[\w-]+$/.test(v.id)))throw new Error('Invalid artifact metadata');
+            if(!value||!value.id||!Array.isArray(value.versions)||value.versions.some(v=>!v||typeof v.id!=='string'||!/^[\w-]+$/.test(v.id))){const reason='Invalid artifact metadata';degradedMetadata.push({name,reason});importWarnings.push('degraded_metadata:'+name+':'+reason);continue;}
             const base=name.slice(0,-'artifact.json'.length);artifacts.push({...value,versions:(value.versions||[]).map(v=>({...v,path:base+'versions/'+v.id+'.html',available:!!files[base+'versions/'+v.id+'.html']}))});continue;
           }
           designs.push(...core.parseDesignExports([JSON.stringify(value)]));
@@ -389,61 +395,75 @@ function importWorkerMain(){
         if(antigravity&&agBundles.size){
           for(const [cid,bundle]of agBundles){
             await check(current);
-            const mergedText=[...bundle.fullTexts,...bundle.compactTexts].join('\n');
-            const useFull=bundle.fullTexts.length>0;
-            const hist=agHistoryMap.get(cid);
-            const pbTitle=agPbtxtTitles.get(cid)||hist?.display||'';
-            let parsedAg=mergedText.trim()?await antigravity.parseTranscriptAsync(mergedText,{path:useFull?bundle.fullPath:bundle.compactPath,sourceVariant:useFull?(bundle.fullPath.includes('chunks/')?'chunks':'full'):'compact',conversationId:cid,title:pbTitle,workspace:hist?.workspace||''},()=>check(current)):null;
-            const artList=[...bundle.artifacts.values()].map(a=>({
-              name:a.name,
-              path:a.path,
-              content:a.content,
-              metadata:bundle.metadata.get(a.name)||null,
-              versions:bundle.resolved.get(a.name)||[]
-            }));
-            const urlList=[...bundle.urls.values()].map(u=>({...u,metadata:bundle.metadata.get(u.name)||null}));
-            const finalAg=antigravity.mergeBrainBundle(parsedAg,{conversationId:cid,artifacts:artList,urlBookmarks:urlList,images:bundle.images,title:pbTitle,workspace:hist?.workspace||''});
-            if(finalAg&&finalAg.conversation){
-              if(agPbSkipped>0){
-                finalAg.conversation.importWarnings=finalAg.conversation.importWarnings||[];
-                if(!finalAg.conversation.importWarnings.includes('antigravity_encrypted_pb_skipped:'+agPbSkipped))finalAg.conversation.importWarnings.push('antigravity_encrypted_pb_skipped:'+agPbSkipped);
-                if(finalAg.conversation.antigravityTelemetry)finalAg.conversation.antigravityTelemetry.pbSkipped=agPbSkipped;
+            try{
+              const mergedText=[...bundle.fullTexts,...bundle.compactTexts].join('\n');
+              const useFull=bundle.fullTexts.length>0;
+              const hist=agHistoryMap.get(cid);
+              const pbTitle=agPbtxtTitles.get(cid)||hist?.display||'';
+              let parsedAg=mergedText.trim()?await antigravity.parseTranscriptAsync(mergedText,{path:useFull?bundle.fullPath:bundle.compactPath,sourceVariant:useFull?(bundle.fullPath.includes('chunks/')?'chunks':'full'):'compact',conversationId:cid,title:pbTitle,workspace:hist?.workspace||''},()=>check(current)):null;
+              const artList=[...bundle.artifacts.values()].map(a=>({
+                name:a.name,
+                path:a.path,
+                content:a.content,
+                metadata:bundle.metadata.get(a.name)||null,
+                versions:bundle.resolved.get(a.name)||[]
+              }));
+              const urlList=[...bundle.urls.values()].map(u=>({...u,metadata:bundle.metadata.get(u.name)||null}));
+              const finalAg=antigravity.mergeBrainBundle(parsedAg,{conversationId:cid,artifacts:artList,urlBookmarks:urlList,images:bundle.images,title:pbTitle,workspace:hist?.workspace||''});
+              if(finalAg&&finalAg.conversation){
+                if(agPbSkipped>0){
+                  finalAg.conversation.importWarnings=finalAg.conversation.importWarnings||[];
+                  if(!finalAg.conversation.importWarnings.includes('antigravity_encrypted_pb_skipped:'+agPbSkipped))finalAg.conversation.importWarnings.push('antigravity_encrypted_pb_skipped:'+agPbSkipped);
+                  if(finalAg.conversation.antigravityTelemetry)finalAg.conversation.antigravityTelemetry.pbSkipped=agPbSkipped;
+                }
+                codexConvs.push(finalAg.conversation);
+                if(finalAg.project&&!codexProjects.has(finalAg.project.uuid))codexProjects.set(finalAg.project.uuid,finalAg.project);
               }
-              codexConvs.push(finalAg.conversation);
-              if(finalAg.project&&!codexProjects.has(finalAg.project.uuid))codexProjects.set(finalAg.project.uuid,finalAg.project);
+            }catch(error){
+              if(error?.canceled)throw error;
+              const bName=bundle.fullPath||bundle.compactPath||cid,reason=error?.message||String(error);
+              skippedFiles.push({name:bName,reason});
+              importWarnings.push('bundle_failed:'+bName+':'+reason);
             }
           }
         }
         if(kimiCli&&kimiBundles.size){
           for(const kb of kimiBundles.values()){
             await check(current);
-            const wdEntry=kb.workDirHash?(kimiWorkDirMap.get(kb.workDirHash)||null):null;
-            const resolvedWorkDir=kb.workDir||wdEntry?.path||kimiFallbackWorkDir||'';
-            const planSlug=kb.stateObj?.plan_slug||'';
-            const planDoc=planSlug?(kimiPlans.get(planSlug)||''):'';
-            const logEntry=kimiLogParsed?.sessions?.get(kb.sessionId)||(kimiLogParsed?.globalWarnings?.length?{sessionId:kb.sessionId,createdAt:'',warnings:kimiLogParsed.globalWarnings,loadedTools:[],skillsCount:0}:null);
-            const parsedKm=await kimiCli.parseSessionAsync({
-              contextText:kb.contextText,
-              rotatedContexts:kb.rotatedContexts,
-              wireText:kb.wireText,
-              stateObj:kb.stateObj,
-              planDoc
-            },{
-              path:kb.path,
-              workDirHash:kb.workDirHash,
-              sessionId:kb.sessionId,
-              agentId:kb.agentId,
-              workDir:resolvedWorkDir,
-              configSafe:kimiConfigSafe,
-              logInfo:logEntry
-            },()=>check(current));
-            if(parsedKm&&parsedKm.conversation){
-              if(kimiCredsSkipped>0){
-                parsedKm.conversation.importWarnings=parsedKm.conversation.importWarnings||[];
-                if(!parsedKm.conversation.importWarnings.includes('kimi_credentials_skipped:'+kimiCredsSkipped))parsedKm.conversation.importWarnings.push('kimi_credentials_skipped:'+kimiCredsSkipped);
+            try{
+              const wdEntry=kb.workDirHash?(kimiWorkDirMap.get(kb.workDirHash)||null):null;
+              const resolvedWorkDir=kb.workDir||wdEntry?.path||kimiFallbackWorkDir||'';
+              const planSlug=kb.stateObj?.plan_slug||'';
+              const planDoc=planSlug?(kimiPlans.get(planSlug)||''):'';
+              const logEntry=kimiLogParsed?.sessions?.get(kb.sessionId)||(kimiLogParsed?.globalWarnings?.length?{sessionId:kb.sessionId,createdAt:'',warnings:kimiLogParsed.globalWarnings,loadedTools:[],skillsCount:0}:null);
+              const parsedKm=await kimiCli.parseSessionAsync({
+                contextText:kb.contextText,
+                rotatedContexts:kb.rotatedContexts,
+                wireText:kb.wireText,
+                stateObj:kb.stateObj,
+                planDoc
+              },{
+                path:kb.path,
+                workDirHash:kb.workDirHash,
+                sessionId:kb.sessionId,
+                agentId:kb.agentId,
+                workDir:resolvedWorkDir,
+                configSafe:kimiConfigSafe,
+                logInfo:logEntry
+              },()=>check(current));
+              if(parsedKm&&parsedKm.conversation){
+                if(kimiCredsSkipped>0){
+                  parsedKm.conversation.importWarnings=parsedKm.conversation.importWarnings||[];
+                  if(!parsedKm.conversation.importWarnings.includes('kimi_credentials_skipped:'+kimiCredsSkipped))parsedKm.conversation.importWarnings.push('kimi_credentials_skipped:'+kimiCredsSkipped);
+                }
+                codexConvs.push(parsedKm.conversation);
+                if(parsedKm.project&&!codexProjects.has(parsedKm.project.uuid))codexProjects.set(parsedKm.project.uuid,parsedKm.project);
               }
-              codexConvs.push(parsedKm.conversation);
-              if(parsedKm.project&&!codexProjects.has(parsedKm.project.uuid))codexProjects.set(parsedKm.project.uuid,parsedKm.project);
+            }catch(error){
+              if(error?.canceled)throw error;
+              const kName=kb.path||kb.sessionId||'kimi_bundle',reason=error?.message||String(error);
+              skippedFiles.push({name:kName,reason});
+              importWarnings.push('bundle_failed:'+kName+':'+reason);
             }
           }
         }
@@ -455,7 +475,26 @@ function importWorkerMain(){
         }
         await check(current);await rpc('packageStart',{id,filename,accounts:[...accounts]});
         try{
-          for(const name of convs){await check(current);await extractConversation(files[name],request,current);}
+          let succeededShards=0,firstShardError=null;
+          for(const name of convs){
+            await check(current);
+            try{
+              const ingestRes=await extractConversation(files[name],request,current);
+              succeededShards++;
+              if(Array.isArray(ingestRes?.skipped)&&ingestRes.skipped.length){
+                for(const s of ingestRes.skipped)importWarnings.push('record_skipped:'+name+'#'+s.index+':'+s.reason);
+              }
+            }catch(error){
+              if(error?.canceled)throw error;
+              if(!firstShardError)firstShardError=error;
+              const reason=error?.message||String(error);
+              skippedFiles.push({name,reason});
+              importWarnings.push('shard_failed:'+name+':'+reason);
+            }
+          }
+          if(convs.length&&!succeededShards&&!codexConvs.length&&!designs.length&&!projects.length&&!memories.length&&!artifacts.length&&!users.length&&!logins.length&&!legacyMemory){
+            throw firstShardError||new Error('No supported export data in package');
+          }
           if(codexConvs.length){
             for(const conv of codexConvs){
               await check(current);await rpc('ingestStart');
@@ -467,7 +506,7 @@ function importWorkerMain(){
           // Design records use the same atomic append transaction as conversations.
           if(designs.length){await rpc('ingestStart');const bytes=new TextEncoder().encode(JSON.stringify(designs));for(let at=0;at<bytes.length;at+=4*1024*1024){const batch=bytes.slice(at,at+4*1024*1024);await rpc('ingestChunk',batch.buffer,[batch.buffer]);}await rpc('ingestEnd');}
           await check(current);const parsed=await rpc('packageCommit');packages.set(id,{files,memories,mime});
-          return{id,filename,parsed,projects,legacyMemory,users,logins,artifacts,resources,memories:memories.map(({body,raw,...topic},memoryId)=>({...topic,memoryId,packageId:id})),images:[...entries.filter(n=>/\.(?:png|jpe?g|gif|webp|bmp|svg|avif|heic|tiff?)$/i.test(n)).map(path=>({packageId:id,path})),...resources.filter(resource=>resource.mime.startsWith('image/'))]};
+          return{id,filename,parsed,projects,legacyMemory,users,logins,artifacts,resources,warnings:importWarnings,skippedFiles,degradedMetadata,memories:memories.map(({body,raw,...topic},memoryId)=>({...topic,memoryId,packageId:id})),images:[...entries.filter(n=>/\.(?:png|jpe?g|gif|webp|bmp|svg|avif|heic|tiff?)$/i.test(n)).map(path=>({packageId:id,path})),...resources.filter(resource=>resource.mime.startsWith('image/'))]};
         }catch(error){await rpc('packageAbort').catch(()=>{});throw error;}
       }
       if(request.type==='attachment'){

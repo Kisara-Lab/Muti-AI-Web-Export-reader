@@ -225,3 +225,58 @@ test('Gemini CLI inlineData images are redacted end-to-end and capped by 25MB se
   assert.ok(budgeted.conversation.importWarnings.some(w=>w.startsWith('gemini_image_budget_exceeded')));
   assert.equal(budgeted.conversation.chat_messages.filter(m=>m.content.some(b=>b.type==='image')).length,1);
 });
+
+test('Antigravity detects lowercase step types and merges stepless fallback records deterministically (#58, #77)',async()=>{
+  const ag=loadAntigravity();
+  const lowercaseText=[
+    {step_index:0,type:'user_input',source:'user_explicit',created_at:'2026-07-05T10:00:00Z',content:'Lowercase prompt'},
+    {step_index:1,type:'planner_response',source:'model',created_at:'2026-07-05T10:00:02Z',content:'Lowercase answer'}
+  ].map(o=>JSON.stringify(o)).join('\n');
+  assert.equal(ag.isAntigravityTranscriptText(lowercaseText),true);
+  const lcParsed=await ag.parseTranscriptAsync(lowercaseText,{path:'brain/lc-1/.system_generated/logs/transcript.jsonl'});
+  assert.equal(lcParsed.conversation.chat_messages.length,2);
+
+  const mixedText=[
+    {type:'user_settings_change',source:'system',content:'Initial header setting'},
+    {step_index:0,type:'USER_INPUT',source:'USER_EXPLICIT',created_at:'2026-07-05T11:00:00Z',content:'Prompt 0'},
+    {type:'PLANNER_RESPONSE',source:'MODEL',created_at:'2026-07-05T11:00:05Z',content:'Late step without index'},
+    {type:'PLANNER_RESPONSE',source:'MODEL',created_at:'2026-07-05T11:00:02Z',content:'Middle step (compact truncated)',truncated_fields:['content']},
+    {type:'PLANNER_RESPONSE',source:'MODEL',created_at:'2026-07-05T11:00:02Z',content:'Middle step (full untruncated)'},
+    {step_index:1,type:'PLANNER_RESPONSE',source:'MODEL',created_at:'2026-07-05T11:00:03Z',content:'Indexed step 1'},
+    {type:'RUN_COMMAND',source:'SYSTEM',content:'Post step 1 note without timestamp'}
+  ].map(o=>JSON.stringify(o)).join('\n');
+  const mixed=await ag.parseTranscriptAsync(mixedText,{path:'brain/mixed-1/.system_generated/logs/transcript_full.jsonl'});
+  const c=mixed.conversation;
+  assert.ok(c.importWarnings.some(w=>w.startsWith('antigravity_unordered_records:')));
+  const msgText=m=>((m.content||[]).map(b=>b.text||b.prompt||'').join('\n'));
+  const allText=c.chat_messages.map(msgText).join('\n');
+  assert.ok(allText.includes('Initial header setting'));
+  assert.ok(allText.includes('Middle step (full untruncated)'));
+  assert.ok(!allText.includes('Middle step (compact truncated)'));
+  const posHeader=allText.indexOf('Initial header setting');
+  const posPrompt0=allText.indexOf('Prompt 0');
+  const posMid=allText.indexOf('Middle step (full untruncated)');
+  const posOne=allText.indexOf('Indexed step 1');
+  const posLate=allText.indexOf('Late step without index');
+  assert.ok(posHeader>=0&&posPrompt0>posHeader&&posMid>posPrompt0&&posOne>posMid&&posLate>posOne);
+});
+
+test('Gemini CLI places rewound branches near their anchor while keeping defaultPath active-only (#76)',async()=>{
+  const gem=loadGeminiCli();
+  const jsonl=[
+    {sessionId:'gem-rw-anchor',projectHash:'hashrw',startTime:'2026-07-06T08:00:00Z',directories:['/workspace/rw']},
+    {id:'m1',timestamp:'2026-07-06T08:00:01Z',type:'user',content:'First question'},
+    {id:'m-rw-1',timestamp:'2026-07-06T08:00:02Z',type:'gemini',content:'First rewound reply'},
+    {'$rewindTo':'m-rw-1'},
+    {id:'m2',timestamp:'2026-07-06T08:00:05Z',type:'gemini',content:'Replacement answer 1'},
+    {id:'m3',timestamp:'2026-07-06T08:00:10Z',type:'user',content:'Second question'},
+    {id:'m4',timestamp:'2026-07-06T08:00:12Z',type:'gemini',content:'Second answer'}
+  ].map(o=>JSON.stringify(o)).join('\n');
+  const parsed=await gem.parseSessionAsync(jsonl,{path:'tmp/rw/chats/session-rw.jsonl'});
+  const c=parsed.conversation;
+  assert.ok(c.importWarnings.some(w=>w.startsWith('gemini_rewind_branch_moved:')));
+  const uuids=c.chat_messages.map(m=>m.uuid);
+  assert.deepEqual([...c.defaultPath],['m1','m2','m3','m4']);
+  const posM1=uuids.indexOf('m1'),posRw=uuids.indexOf('m-rw-1-rewind0'),posM2=uuids.indexOf('m2'),posM4=uuids.indexOf('m4');
+  assert.ok(posM1>=0&&posRw===posM1+1&&posM2>posRw&&posM4>posM2);
+});

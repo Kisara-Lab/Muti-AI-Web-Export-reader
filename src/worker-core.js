@@ -895,5 +895,17 @@ function parseMarkdownSafe(text){
   return copy;
 }
 
-return {get language(){return currentLang;},dictionarySignature,redactionOptions,redactionRuleVersion:REDACTION_RULE_VERSION,dictionaryPacks:()=>dictCore?dictCore.listPacks():[],parseImportedDictionary:input=>dictCore?dictCore.parseImportedDictionary(input):[],renderMarkdown:text=>parseMarkdownSafe(text),code:id=>codes.get(id)||'',clearCodes:()=>codes.clear(),parseDesignExports,configure(context={}){currentLang=context.lang||'zh';labels=context.labels||{};if(typeof marked!=='undefined')configureMarked();},tree,redactConversation,redactAsync,quality,behavior,markdown,prepare,searchFields,matches,safeParseRecord,formatToolUseMd,formatToolResultMd,escapeMdHeading,formatFence,mdLink,escapeMd,esc,escAttr,t,fmtTime,messageText};
+const WINDOWS_RESERVED_FILENAME_RE=/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+function sanitizeFilename(name,fallback='file',maxLen=80){
+  let raw=String(name??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[\\/:*?"<>|]/g,'_').replace(/\s+/g,' ').trim();
+  raw=raw.replace(/[. ]+$/g,'').replace(/^[. ]+/g,'');
+  if(maxLen>0&&raw.length>maxLen)raw=raw.slice(0,maxLen).replace(/[. ]+$/g,'').trim();
+  if(!raw||/^_+$/.test(raw))raw=String(fallback||'file');
+  const firstDot=raw.indexOf('.');
+  const stem=firstDot>0?raw.slice(0,firstDot):raw;
+  if(WINDOWS_RESERVED_FILENAME_RE.test(stem))raw='_'+raw;
+  return raw;
+}
+
+return {get language(){return currentLang;},sanitizeFilename,dictionarySignature,redactionOptions,redactionRuleVersion:REDACTION_RULE_VERSION,dictionaryPacks:()=>dictCore?dictCore.listPacks():[],parseImportedDictionary:input=>dictCore?dictCore.parseImportedDictionary(input):[],renderMarkdown:text=>parseMarkdownSafe(text),code:id=>codes.get(id)||'',clearCodes:()=>codes.clear(),parseDesignExports,configure(context={}){currentLang=context.lang||'zh';labels=context.labels||{};if(typeof marked!=='undefined')configureMarked();},tree,redactConversation,redactAsync,quality,behavior,markdown,prepare,searchFields,matches,safeParseRecord,formatToolUseMd,formatToolResultMd,escapeMdHeading,formatFence,mdLink,escapeMd,esc,escAttr,t,fmtTime,messageText};
 }

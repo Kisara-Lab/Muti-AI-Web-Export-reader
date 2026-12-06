@@ -79,7 +79,7 @@ test('modern folder paths survive worker transfer and invalid metadata cannot pa
   await setup(page);
   await page.evaluate(async()=>{const inputs=[['export/memories/a.json',JSON.stringify({memory_files:[{path:'/areas/topic.md',content:'Folder memory'}]})],['export/projects/p.json',JSON.stringify({uuid:'p',name:'Folder project'})]];const files=inputs.map(([name,text])=>{const f=new File([text],name.split('/').pop());Object.defineProperty(f,'webkitRelativePath',{value:name});return f;});await importExportFiles(files);});
   expect(await page.evaluate(()=>({project:allProjects[0].name,path:exportSession.topics[0].path}))).toEqual({project:'Folder project',path:'areas/topic.md'});await expect(page.locator('#conv-list')).toContainText('Folder memory');
-  await page.setInputFiles('#zip-input',await zip('invalid-project.zip',{'conversations.json':[conv()],'projects/bad.json':null}));await expect(page.locator('#load-zip-btn')).toContainText('失败');expect(await page.evaluate(()=>allConvs.length)).toBe(0);
+  await page.setInputFiles('#zip-input',await zip('invalid-account.zip',{'conversations.json':[conv()],'users.json':null}));await expect(page.locator('#load-zip-btn')).toContainText('失败');expect(await page.evaluate(()=>allConvs.length)).toBe(0);
 });
 
 test('HTTP checklist and package import work without fetching official links',async({page})=>{
@@ -115,4 +115,48 @@ test('record source invalidation cancels a waiting Worker task',async({page})=>{
     const url=URL.createObjectURL(new Blob([script],{type:'text/javascript'})),worker=new Worker(url),channel=new MessageChannel();
     try{return await new Promise((resolve,reject)=>{worker.onerror=e=>reject(Error(e.message));worker.onmessage=e=>{if(e.data.type==='ready')worker.postMessage({type:'scan',generation:1,requestId:2});if(e.data.requestId===2&&['result','error','canceled'].includes(e.data.type))resolve(e.data.type);};channel.port2.onmessage=e=>{if(e.data.type==='streamStart')channel.port2.postMessage({type:'sourceChanged',generation:1});};worker.postMessage({type:'init',generation:1,requestId:1,port:channel.port1},[channel.port1]);});}finally{worker.terminate();channel.port2.close();URL.revokeObjectURL(url);}
   });expect(outcome).toBe('canceled');
+});
+
+test('multi-variant conflict dedup compares against aliased variants canonically (#65)',async({page})=>{
+  await setup(page);
+  const v1={uuid:'shared-1',name:'Shared',account:{uuid:account},chat_messages:[{uuid:'m1',sender:'assistant',content:[{type:'text',text:'Variant 1'}]}]};
+  const v2={uuid:'shared-1',name:'Shared',account:{uuid:account},chat_messages:[{uuid:'m1',sender:'assistant',content:[{type:'text',text:'Variant 2'}]}]};
+  const v2Reordered={name:'Shared',account:{uuid:account},chat_messages:[{content:[{text:'Variant 2',type:'text'}],sender:'assistant',uuid:'m1'}],uuid:'shared-1'};
+  await add(page,await zip('p1.zip',{'conversations.json':[v1]}),1);
+  await add(page,await zip('p2.zip',{'conversations.json':[v2]}),2);
+  await add(page,await zip('p3.zip',{'conversations.json':[v2Reordered]}),3);
+  await add(page,await zip('p4.zip',{'conversations.json':JSON.stringify([v1],null,2)}),4);
+  expect(await page.evaluate(()=>allConvs.length)).toBe(2);
+});
+
+test('partial shards, malformed records, unrecognized jsonl, lowercase XLSX, and corrupt optional metadata degrade gracefully (#55, #70, #71, #72)',async({page})=>{
+  await setup(page);
+  const innerZip=new JSZip();
+  innerZip.file('[Content_Types].xml','<Types/>');
+  innerZip.file('xl/workbook.xml','<workbook><sheets><sheet sheetId="1" name="User profile" r:id="rId1"/><sheet sheetId="2" name="Collections &amp; shared content" r:id="rId2"/></sheets></workbook>');
+  innerZip.file('xl/_rels/workbook.xml.rels','<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>');
+  innerZip.file('xl/worksheets/sheet1.xml','<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>USER_ID</t></is></c><c r="B1" t="inlineStr"><is><t>USERNAME</t></is></c></row><row r="2"><c r="A2" t="n"><v>777</v></c><c r="B2" t="inlineStr"><is><t>px_user</t></is></c></row></sheetData></worksheet>');
+  innerZip.file('xl/worksheets/sheet2.xml','<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>COLLECTION_ID</t></is></c><c r="B1" t="inlineStr"><is><t>TITLE</t></is></c></row><row r="2"><c r="A2" t="n"><v>12</v></c><c r="B2" t="inlineStr"><is><t>PX Space</t></is></c></row></sheetData></worksheet>');
+  const outer=new JSZip();
+  outer.file('conversations-0.json','[{"uuid":"good-1","name":"Good 1","account":{"uuid":"'+account+'"},"chat_messages":[]},{"uuid":"bad-rec","broken');
+  outer.file('conversations-1.json','[{broken');
+  outer.file('unknown.jsonl','{"not":"recognized"}\n');
+  outer.file('projects/corrupt.json','{invalid');
+  outer.file('artifacts/bad-art/artifact.json',JSON.stringify({id:''}));
+  outer.file('user-data-sample.xlsx',await innerZip.generateAsync({type:'nodebuffer'}));
+  await page.locator('#download-page-btn').click();
+  await add(page,{name:'degraded.zip',mimeType:'application/zip',buffer:await outer.generateAsync({type:'nodebuffer'})},1);
+  const state=await page.evaluate(()=>({
+    convs:allConvs.map(c=>c.uuid),
+    projects:allProjects.map(p=>p.name),
+    pkg:exportSession.packages[0],
+    errors:exportSession.errors
+  }));
+  expect(state.convs).toEqual(['good-1']);
+  expect(state.projects).toContain('PX Space');
+  expect(state.pkg.skippedRecords.length).toBe(1);
+  expect(state.pkg.skippedFiles.map(s=>s.name).sort()).toEqual(['conversations-1.json','unknown.jsonl']);
+  expect(state.pkg.degradedMetadata.map(d=>d.name).sort()).toEqual(['artifacts/bad-art/artifact.json','projects/corrupt.json']);
+  await expect(page.locator('#export-session-panel .export-errors')).toContainText('部分元数据已降级跳过');
+  await expect(page.locator('#export-session-panel .export-errors')).toContainText('部分文件或记录已跳过');
 });

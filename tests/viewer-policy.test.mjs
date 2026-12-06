@@ -85,3 +85,51 @@ test('online CSP disallows plaintext http: and pins exact script/style URLs (#61
   assert.ok(!/https:\/\/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)(?=[\s;])/.test(scriptSrc));
   assert.ok(!/https:\/\/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)(?=[\s;])/.test(styleSrc));
 });
+
+test('every literal UI string passed to t(...) has an EN dictionary entry (#74)',async()=>{
+  const fs=await import('node:fs/promises');
+  const path=await import('node:path');
+  const vm=await import('node:vm');
+  const root=path.resolve(path.dirname(new URL(import.meta.url).pathname),'..');
+  const html=await fs.readFile(path.join(root,'viewer.html'),'utf8');
+  const srcDir=path.join(root,'src');
+  const srcFiles=(await fs.readdir(srcDir)).filter(f=>f.endsWith('.js')).sort();
+  const corpus=[{name:'viewer.html',text:html}];
+  for(const f of srcFiles)corpus.push({name:'src/'+f,text:await fs.readFile(path.join(srcDir,f),'utf8')});
+
+  const EN={};
+  const extractDictBlock=(text,anchor)=>{
+    let idx=0;
+    while((idx=text.indexOf(anchor,idx))!==-1){
+      const open=text.indexOf('{',idx);if(open===-1)break;
+      let depth=0,inStr='',esc=false,end=-1;
+      for(let i=open;i<text.length;i++){
+        const ch=text[i];
+        if(inStr){if(esc)esc=false;else if(ch==='\\')esc=true;else if(ch===inStr)inStr='';}
+        else if(ch==="'"||ch==='"'||ch==='`')inStr=ch;
+        else if(ch==='{')depth++;
+        else if(ch==='}'&&--depth===0){end=i;break;}
+      }
+      if(end!==-1){
+        const slice=text.slice(open,end+1);
+        Object.assign(EN,vm.runInNewContext('('+slice+')',{Object}));
+        idx=end+1;
+      }else idx+=anchor.length;
+    }
+  };
+  for(const item of corpus){
+    extractDictBlock(item.text,'const EN={');
+    extractDictBlock(item.text,'Object.assign(EN,{');
+  }
+
+  const missing=[];
+  const callRe=/(?<![.\w$])t\(\s*('(?:\\.|[^'\\])+'|"(?:\\.|[^"\\])+")(?=\s*[,)])/g;
+  for(const item of corpus){
+    let m;
+    while((m=callRe.exec(item.text))!==null){
+      const key=vm.runInNewContext(m[1]);
+      if(!(key in EN))missing.push(item.name+': '+key);
+    }
+  }
+  assert.deepEqual(missing,[]);
+});

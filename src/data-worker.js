@@ -75,51 +75,69 @@ function dataWorkerMain(){
   }
   async function scanTopLevelArray(text,checkpoint){
     let index=skipWs(text,0);if(text[index]==='{')text='['+text+']';index=skipWs(text,0);if(text[index]!=='[')throw new Error('conversations.json 格式不正确');index=skipWs(text,index+1);
-    const result=[];
-    if(text[index]===']')return result;
-    while(index<text.length){
-      const end=valueEnd(text,index);let raw=text.slice(index,end);
-      if(typeof perplexityExportCore==='function'&&(/"context_uuid"\s*:/.test(raw)||/"conversations"\s*:/.test(raw))){
-        const pplx=perplexityExportCore(),value=JSON.parse(raw);
-        if(pplx.isExport(value)){
-          for(const entry of value.conversations){
-            const converted=JSON.stringify(await pplx.convertAsync(entry,checkpoint));
-            const meta=inspectConversation(converted);meta.sourcePlatform=meta.sourcePlatform||'perplexity';
-            if(!meta.uuid)throw new Error('Conversation UUID is missing');
-            result.push({raw:converted,meta});
-          }
-          index=skipWs(text,end);
-          if(text[index]===','){index=skipWs(text,index+1);continue;}
-          if(text[index]===']')return result;
-          throw new Error('conversations.json 格式不正确');
-        }
-        if(pplx.isConversation(value))raw=JSON.stringify(await pplx.convertAsync(value,checkpoint));
-      }
-      if(typeof grokExportCore==='function'&&(/"responses"\s*:/.test(raw)||/"conversations"\s*:/.test(raw))){
-        const grok=grokExportCore(),value=JSON.parse(raw);
-        if(grok.isBackendExport(value)){
-          for(const entry of value.conversations){
-            const converted=JSON.stringify(await grok.convertAsync(entry,checkpoint));
-            const meta=inspectConversation(converted);meta.sourcePlatform=meta.sourcePlatform||'grok';
-            if(!meta.uuid)throw new Error('Conversation UUID is missing');
-            result.push({raw:converted,meta});
-          }
-          index=skipWs(text,end);
-          if(text[index]===','){index=skipWs(text,index+1);continue;}
-          if(text[index]===']')return result;
-          throw new Error('conversations.json 格式不正确');
-        }
-        if(grok.isConversation(value))raw=JSON.stringify(await grok.convertAsync(value,checkpoint));
-      }
-      if(typeof gptExportCore==='function'&&/"mapping"\s*:/.test(raw)){const value=JSON.parse(raw);if(gptExportCore().isConversation(value))raw=JSON.stringify(await gptExportCore().convertAsync(value,checkpoint));}
-      const meta=inspectConversation(raw);meta.sourcePlatform=meta.sourcePlatform||'claude';
+    const result=[],skipped=[];let itemIndex=0;
+    if(text[index]===']')return {records:result,skipped};
+    const pushItem=(raw,defaultPlatform='claude')=>{
+      const meta=inspectConversation(raw);meta.sourcePlatform=meta.sourcePlatform||defaultPlatform;
       if(!meta.uuid)throw new Error('Conversation UUID is missing');
-      result.push({raw,meta});index=skipWs(text,end);
+      result.push({raw,meta});
+    };
+    while(index<text.length){
+      let end;
+      try{end=valueEnd(text,index);}catch(error){skipped.push({index:itemIndex,reason:error?.message||String(error)});break;}
+      const rawItem=text.slice(index,end);
+      try{
+        let handled=false,raw=rawItem;
+        if(typeof perplexityExportCore==='function'&&(/"context_uuid"\s*:/.test(raw)||/"conversations"\s*:/.test(raw))){
+          const pplx=perplexityExportCore(),value=JSON.parse(raw);
+          if(pplx.isExport(value)){
+            handled=true;
+            for(let ei=0;ei<value.conversations.length;ei++){
+              try{const converted=JSON.stringify(await pplx.convertAsync(value.conversations[ei],checkpoint));pushItem(converted,'perplexity');}
+              catch(err){if(err?.message==='stale data generation')throw err;skipped.push({index:itemIndex+':'+ei,reason:err?.message||String(err)});}
+            }
+          }else if(pplx.isConversation(value)){
+            raw=JSON.stringify(await pplx.convertAsync(value,checkpoint));
+          }
+        }
+        if(!handled&&typeof grokExportCore==='function'&&(/"responses"\s*:/.test(raw)||/"conversations"\s*:/.test(raw))){
+          const grok=grokExportCore(),value=JSON.parse(raw);
+          if(grok.isBackendExport(value)){
+            handled=true;
+            for(let ei=0;ei<value.conversations.length;ei++){
+              try{const converted=JSON.stringify(await grok.convertAsync(value.conversations[ei],checkpoint));pushItem(converted,'grok');}
+              catch(err){if(err?.message==='stale data generation')throw err;skipped.push({index:itemIndex+':'+ei,reason:err?.message||String(err)});}
+            }
+          }else if(grok.isConversation(value)){
+            raw=JSON.stringify(await grok.convertAsync(value,checkpoint));
+          }
+        }
+        if(!handled){
+          if(typeof gptExportCore==='function'&&/"mapping"\s*:/.test(raw)){
+            const value=JSON.parse(raw);
+            if(gptExportCore().isConversation(value))raw=JSON.stringify(await gptExportCore().convertAsync(value,checkpoint));
+          }
+          pushItem(raw,'claude');
+        }
+      }catch(error){
+        if(error?.message==='stale data generation')throw error;
+        skipped.push({index:itemIndex,reason:error?.message||String(error)});
+      }
+      itemIndex++;
+      index=skipWs(text,end);
       if(text[index]===','){index=skipWs(text,index+1);continue;}
-      if(text[index]===']')return result;
-      throw new Error('conversations.json 格式不正确');
+      if(text[index]===']')break;
+      skipped.push({index:itemIndex,reason:'Invalid conversation delimiter'});
+      break;
     }
-    throw new Error('conversations.json 格式不正确');
+    if(text[index]!==']'&&skipped.length===0){
+      if(index>=text.length&&result.length>0)skipped.push({index:itemIndex,reason:'Unexpected end of conversations.json'});
+      else throw new Error('conversations.json 格式不正确');
+    }
+    if(result.length===0&&skipped.length>0){
+      throw new Error('Item #'+skipped[0].index+': '+skipped[0].reason);
+    }
+    return {records:result,skipped};
   }
   function materialize(record){
     if(parsedCache.has(record.meta.uuid)){
@@ -155,10 +173,10 @@ function dataWorkerMain(){
   async function finishIngest(request,text){
     const expected=generation,stage=packageStage;let deadline=Date.now()+8;
     const checkpoint=async()=>{if(Date.now()>=deadline){await new Promise(resolve=>setTimeout(resolve,0));deadline=Date.now()+8;}if(generation!==expected||packageStage!==stage)throw new Error('stale data generation');};
-    const incoming=await scanTopLevelArray(text,checkpoint);await checkpoint();
-    if(stage){stage.records.push(...incoming);reply(request,{staged:true});return;}
+    const {records:incoming,skipped}=await scanTopLevelArray(text,checkpoint);await checkpoint();
+    if(stage){(stage.skipped??=[]).push(...skipped);stage.records.push(...incoming);reply(request,{staged:true,imported:incoming.length,skipped});return;}
     records=incoming;byUuid=new Map(records.map(record=>[record.meta.uuid,record]));searchIndex=null;parsedCache.clear();
-    reply(request,ingestSummary(false));
+    reply(request,{...ingestSummary(false),skipped});
   }
   self.onmessage=event=>{
     const request=event.data||{};
@@ -171,27 +189,58 @@ function dataWorkerMain(){
         for(const record of records)if(record.meta.accountUuid)archiveAccounts.add(record.meta.accountUuid);
         const incoming=request.payload.accounts||[];
         if(accountMismatch(incoming))throw new Error('Account mismatch: open as a new archive');
-        packageStage={...request.payload,records:[]};reply(request,{ok:true});return;
+        packageStage={...request.payload,records:[],skipped:[]};reply(request,{ok:true});return;
       }
       if(request.type==='packageCommit'){
         const stage=packageStage;if(!stage)throw new Error('No package transaction');
-        if(packageIds.has(stage.id)){packageStage=null;reply(request,{...ingestSummary(false),revision:contentRevision,conflicts:[],duplicate:true});return;}
+        if(packageIds.has(stage.id)){packageStage=null;reply(request,{...ingestSummary(false),revision:contentRevision,conflicts:[],skipped:[],duplicate:true});return;}
         const accounts=new Set(stage.accounts||[]);
         for(const record of stage.records){const id=record.meta.accountUuid;if(id)accounts.add(id);}
         if(accountMismatch([...accounts]))throw new Error('Account mismatch: open as a new archive');
+        const canonicalize=(val)=>{
+          if(Array.isArray(val))return val.map(canonicalize);
+          if(val&&typeof val==='object'){const out={};for(const k of Object.keys(val).sort())out[k]=canonicalize(val[k]);return out;}
+          return val;
+        };
+        const canonicalKey=(raw,normalizedUuid)=>{
+          const parsed=JSON.parse(raw);
+          if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))parsed.uuid=normalizedUuid;
+          return JSON.stringify(canonicalize(parsed));
+        };
         const additions=[],conflicts=[],sourceGeneration=generation,revision=contentRevision;let yieldedAt=performance.now();const next=new Map(byUuid);
+        const byOriginal=new Map(),canonCache=new Map();
+        for(const existing of next.values()){
+          const orig=existing.meta.original_uuid||existing.meta.uuid;
+          let list=byOriginal.get(orig);if(!list){list=[];byOriginal.set(orig,list);}
+          list.push(existing);
+        }
         for(const record of stage.records){
           // Semantic dedup can parse large records. Yield between records so a batch
           // of conflicts cannot monopolize Data Worker, and retire stale transactions.
           if(performance.now()-yieldedAt>=8){await new Promise(resolve=>setTimeout(resolve,0));yieldedAt=performance.now();}
           if(packageStage!==stage||generation!==sourceGeneration||contentRevision!==revision)throw new Error('Canceled package transaction');
-          const previous=next.get(record.meta.uuid);if(previous){if(previous.raw===record.raw||JSON.stringify(JSON.parse(previous.raw))===JSON.stringify(JSON.parse(record.raw)))continue;
-            const original=record.meta.uuid,alias=original+'~'+stage.id;const value=JSON.parse(record.raw);value.uuid=alias;record.raw=JSON.stringify(value);record.meta={...record.meta,uuid:alias,name:record.meta.name+' ['+stage.filename+']',original_uuid:original};conflicts.push(original);
+          const original=record.meta.uuid,existingList=byOriginal.get(original);
+          if(existingList&&existingList.length){
+            let dup=false,recCanon=null;
+            for(const prev of existingList){
+              if(prev.raw===record.raw){dup=true;break;}
+              if(recCanon===null)recCanon=canonicalKey(record.raw,original);
+              let prevCanon=canonCache.get(prev);
+              if(prevCanon===undefined){prevCanon=canonicalKey(prev.raw,original);canonCache.set(prev,prevCanon);}
+              if(prevCanon===recCanon){dup=true;break;}
+            }
+            if(dup)continue;
+            let alias=original+'~'+stage.id,suffix=2;
+            while(next.has(alias))alias=original+'~'+stage.id+'~'+(suffix++);
+            const value=JSON.parse(record.raw);value.uuid=alias;record.raw=JSON.stringify(value);record.meta={...record.meta,uuid:alias,name:record.meta.name+' ['+stage.filename+']',original_uuid:original};conflicts.push(original);
+            if(recCanon!==null)canonCache.set(record,recCanon);
           }
           record.meta.source=stage.filename;record.meta._sourcePackage=stage.id;next.set(record.meta.uuid,record);additions.push(record);
+          let list=byOriginal.get(original);if(!list){list=[];byOriginal.set(original,list);}
+          list.push(record);
         }
-        records=records.concat(additions);byUuid=next;for(const id of accounts)archiveAccounts.add(id);packageIds.add(stage.id);packageStage=null;contentRevision++;searchIndex=null;searchPromise=null;parsedCache.clear();closeAnalyticsPort();for(const consumer of [...consumers])closeRecordPort(consumer);
-        reply(request,{...ingestSummary(false),revision:contentRevision,conflicts});return;
+        records=records.concat(additions);byUuid=next;for(const id of accounts)archiveAccounts.add(id);packageIds.add(stage.id);const skipped=Array.isArray(stage.skipped)?stage.skipped:[];packageStage=null;contentRevision++;searchIndex=null;searchPromise=null;parsedCache.clear();closeAnalyticsPort();for(const consumer of [...consumers])closeRecordPort(consumer);
+        reply(request,{...ingestSummary(false),revision:contentRevision,conflicts,skipped});return;
       }
       if(request.type==='reset'){
 packageStage=null;contentRevision=0;archiveAccounts.clear();packageIds.clear();

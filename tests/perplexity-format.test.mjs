@@ -129,3 +129,26 @@ test('perplexity format resolves swapped XLSX sheets via workbook.xml.rels r:id 
   assert.ok(mismatch.warnings.includes('xlsx_sheet_count_mismatch:2:1'));
   assert.ok(mismatch.warnings.includes('xlsx_sheet_unmapped:Other'));
 });
+
+test('perplexity format matches XLSX sheet names case-insensitively (#55)',()=>{
+  const pplx=loadPerplexity();
+  const workbookXml='<workbook><sheets><sheet sheetId="1" name="User profile" r:id="rId1"/><sheet sheetId="2" name="Account information" r:id="rId2"/><sheet sheetId="3" name="Collections &amp; shared content" r:id="rId3"/></sheets></workbook>';
+  const relsXml='<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/></Relationships>';
+  const sheet1='<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>USER_ID</t></is></c><c r="B1" t="inlineStr"><is><t>USERNAME</t></is></c></row><row r="2"><c r="A2" t="n"><v>555111</v></c><c r="B2" t="inlineStr"><is><t>lower_case_user</t></is></c></row></sheetData></worksheet>';
+  const sheet2='<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>NAME</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Lower Account</t></is></c></row></sheetData></worksheet>';
+  const sheet3='<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>COLLECTION_ID</t></is></c><c r="B1" t="inlineStr"><is><t>TITLE</t></is></c></row><row r="2"><c r="A2" t="n"><v>321</v></c><c r="B2" t="inlineStr"><is><t>Lower Space</t></is></c></row></sheetData></worksheet>';
+  const parsed=pplx.parseWorkbook({
+    workbookXml,
+    relsXml,
+    sheets:{
+      'xl/worksheets/sheet1.xml':sheet1,
+      'xl/worksheets/sheet2.xml':sheet2,
+      'xl/worksheets/sheet3.xml':sheet3
+    }
+  });
+  assert.deepEqual([...parsed.accounts],['perplexity:555111']);
+  assert.equal(parsed.users[0].username,'lower_case_user');
+  assert.equal(parsed.users[0].full_name,'Lower Account');
+  assert.equal(parsed.projects[0].name,'Lower Space');
+  assert.deepEqual([...parsed.warnings],[]);
+});
