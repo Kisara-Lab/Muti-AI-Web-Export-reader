@@ -520,8 +520,18 @@ function kimiCliExportCore(){
     let latestPlanDisplay=null;
 
     if(hasNonSystemContext&&!hasRichWire){
-      let activeAssistant=null;
-      const useById=new Map();
+      let activeAssistant=null,callSeq=0;
+      const useById=new Map(),usedCallIds=new Set(),pendingGenUses=[];
+      for(const r of contextRecords){
+        for(const tc of list(r?.tool_calls)){const id=trim(tc?.id);if(id)usedCallIds.add(id);}
+        const tid=trim(r?.tool_call_id);if(tid)usedCallIds.add(tid);
+      }
+      const nextCallId=idx=>{
+        let id;
+        do{id='tc_'+idx+'_'+(callSeq++);}while(usedCallIds.has(id));
+        usedCallIds.add(id);
+        return id;
+      };
       const baseTs=logInfo?.createdAt||parseDate(stateObj.created_at||stateObj.createdAt)||'';
 
       const ensureAssistant=ts=>{
@@ -576,7 +586,8 @@ function kimiCliExportCore(){
           }
           for(const tc of list(rec.tool_calls)){
             const fnName=trim(tc?.function?.name||tc?.name||'tool');
-            const cid=trim(tc?.id||('tc_'+idx+'_'+Math.random().toString(36).slice(2,6)));
+            const rawId=trim(tc?.id);
+            const cid=rawId||nextCallId(idx);
             const argsObj=safeParseArgs(tc?.function?.arguments ?? tc?.arguments);
             if(fnName==='StrReplaceFile'&&typeof argsObj.old_str==='string'&&typeof argsObj.new_str==='string'&&!argsObj.patch){
               argsObj.patch=buildSimpleDiffFromStrings(string(argsObj.path||argsObj.file_path),argsObj.old_str,argsObj.new_str);
@@ -591,14 +602,32 @@ function kimiCliExportCore(){
               ...(wireDisplayByCallId.has(cid)?{kimiDisplay:wireDisplayByCallId.get(cid)}:{}),
               ...(wireApprovalsByCallId.has(cid)?{kimiApproval:wireApprovalsByCallId.get(cid)}:{})
             };
-            useById.set(cid,asst);
+            if(!useById.has(cid))useById.set(cid,asst);
+            if(!rawId)pendingGenUses.push({useBlk,host:asst,name:fnName,genId:cid});
             asst.content.push(useBlk);
           }
           continue;
         }
         if(role==='tool'){
-          const cid=trim(rec.tool_call_id||'');
-          const host=useById.get(cid)||ensureAssistant(ts);
+          let cid=trim(rec.tool_call_id||'');
+          let host=cid?useById.get(cid):null;
+          if(!host&&pendingGenUses.length){
+            const recName=trim(rec.name||'');
+            let pIdx=recName?pendingGenUses.findIndex(p=>p.name&&p.name===recName):-1;
+            if(pIdx<0)pIdx=0;
+            const matched=pendingGenUses.splice(pIdx,1)[0];
+            host=matched.host;
+            if(cid){
+              useById.delete(matched.genId);
+              matched.useBlk.id=cid;
+              if(wireDisplayByCallId.has(cid)&&!matched.useBlk.kimiDisplay)matched.useBlk.kimiDisplay=wireDisplayByCallId.get(cid);
+              if(wireApprovalsByCallId.has(cid)&&!matched.useBlk.kimiApproval)matched.useBlk.kimiApproval=wireApprovalsByCallId.get(cid);
+              useById.set(cid,host);
+            }else{
+              cid=matched.genId;
+            }
+          }
+          if(!host)host=ensureAssistant(ts);
           const rawText=Array.isArray(rec.content)?rec.content.map(x=>typeof x==='string'?x:string(x?.text||x?.output||'')).filter(Boolean).join('\n'):string(rec.content);
           const resBlk={
             type:'tool_result',
