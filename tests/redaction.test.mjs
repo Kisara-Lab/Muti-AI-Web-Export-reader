@@ -160,7 +160,7 @@ test('plain English Bearer/Basic phrases are ignored while real credentials are 
   }
   const secrets=[
     'Bearer '+'eyJhbGciOiJIUzI1NiJ9.abcdef123456.xyz987',
-    'Bearer '+'sk_live_synthetic12345678',
+    'Bearer '+'tok_demo_synthetic12345678',
     'Basic dXNlcjpwYXNz',
     'Authorization: Bearer fiction'
   ];

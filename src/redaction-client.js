@@ -93,12 +93,11 @@ function syncPersistedRedactionState(state,opts={}){
     return{ok:true,truncated,error:''};
   }catch(err){
     let restored=hadPrevious;
-    try{
-      for(const [k,oldVal]of backup){
-        if(oldVal===null)localStorage.removeItem(k);
-        else localStorage.setItem(k,oldVal);
-      }
-    }catch{restored=false;}
+    for(const k of keys){try{localStorage.removeItem(k);}catch{}}
+    for(const [k,oldVal]of backup){
+      if(oldVal===null)continue;
+      try{localStorage.setItem(k,oldVal);}catch{restored=false;}
+    }
     return{ok:false,truncated:false,hadPrevious,restored,error:err?.message||String(err)};
   }
 }

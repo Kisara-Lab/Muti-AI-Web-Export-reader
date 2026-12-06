@@ -318,7 +318,8 @@ function redactionDictionaryCore(){
       for(const rawLine of input.split(/\r?\n/)){
         const line=rawLine.trim();
         if(!line||line.startsWith('#')||line.startsWith('//'))continue;
-        if(/^term\s*,\s*label\b/i.test(line)){hasCsvHeader=true;continue;}
+        const headerCols=parseCsvCols(line);
+        if(headerCols.length>=2&&/^term$/i.test(headerCols[0])&&/^label$/i.test(headerCols[1])){hasCsvHeader=true;continue;}
         const qm=line.startsWith('"')?line.match(/^"((?:[^"]|"")*)"\s*(?:,(.*))?$/):null;
         if(qm){
           const term=qm[1].replace(/""/g,'"').trim();

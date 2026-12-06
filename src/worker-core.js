@@ -209,7 +209,7 @@ function redactionOptions(options={}){
   const defaultPacks=dictCore?dictCore.listPacks().filter(p=>p.defaultEnabled).map(p=>p.id):[];
   const dictionaryPacks=Array.isArray(options.dictionaryPacks)?[...new Set(options.dictionaryPacks.filter(s=>typeof s==='string'))].sort():defaultPacks.sort();
   const importedTerms=dictCore&&options.importedTerms?dictCore.parseImportedDictionary(options.importedTerms):[];
-  const allowHashes=Array.isArray(options.allowHashes)?[...new Set(options.allowHashes.filter(s=>typeof s==='string'))].slice(0,2000):[];
+  const allowHashes=Array.isArray(options.allowHashes)?[...new Set(options.allowHashes.filter(s=>typeof s==='string'))].slice(-2000):[];
   return{customTerms,includeContextCandidates:options.includeContextCandidates===true,customSimilarity:options.customSimilarity===true,dictionaryPacks,importedTerms,allowHashes,entropyDetection:options.entropyDetection===true};
 }
 function redactionState(options){

@@ -289,7 +289,7 @@ function importWorkerMain(){
               }
               const parsedWb=pplx.parseWorkbook({workbookXml,relsXml,sharedStringsXml,sheets});
               users.push(...parsedWb.users);projects.push(...parsedWb.projects);for(const acc of parsedWb.accounts)accounts.add(acc);
-            }catch(error){if(/ZIP .* limit|too many nested/i.test(error?.message||''))throw error;}
+            }catch(error){if(/ZIP .* limit|safe compression ratio|too many nested/i.test(error?.message||''))throw error;}
             continue;
           }
           if(/\.jsonl\.zst$/i.test(name)){sawZst=true;continue;}

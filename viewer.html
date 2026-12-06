@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6ZpjbdUGKMaJ+AKGmIJTmCbhry+Nsj05Qgg2YTirFPk=' 'sha256-tMIvewdj4Er6it91vRKx68b9zhu5Sxm35MV7o9YOuqs=' https://cdn.jsdelivr.net/npm/marked@18.0.11/lib/marked.umd.js https://unpkg.com/marked@18.0.11/lib/marked.umd.js https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js https://unpkg.com/jszip@3.10.1/dist/jszip.min.js https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.11.1/build/highlight.min.js https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.min.js https://unpkg.com/mermaid@12.2.0/dist/mermaid.min.js blob:; script-src-attr 'none'; style-src 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github.min.css https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css; img-src blob: data: https:; font-src data:; connect-src blob:; worker-src blob:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-29tghQKEzuC/txzXRKoDu9GupF/8oBbppNPyVx9mreo=' 'sha256-tMIvewdj4Er6it91vRKx68b9zhu5Sxm35MV7o9YOuqs=' https://cdn.jsdelivr.net/npm/marked@18.0.11/lib/marked.umd.js https://unpkg.com/marked@18.0.11/lib/marked.umd.js https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js https://unpkg.com/jszip@3.10.1/dist/jszip.min.js https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.11.1/build/highlight.min.js https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.min.js https://unpkg.com/mermaid@12.2.0/dist/mermaid.min.js blob:; script-src-attr 'none'; style-src 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github.min.css https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css; img-src blob: data: https:; font-src data:; connect-src blob:; worker-src blob:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="app-version" content="2.2.0">
@@ -8313,7 +8313,8 @@ function redactionDictionaryCore(){
       for(const rawLine of input.split(/\r?\n/)){
         const line=rawLine.trim();
         if(!line||line.startsWith('#')||line.startsWith('//'))continue;
-        if(/^term\s*,\s*label\b/i.test(line)){hasCsvHeader=true;continue;}
+        const headerCols=parseCsvCols(line);
+        if(headerCols.length>=2&&/^term$/i.test(headerCols[0])&&/^label$/i.test(headerCols[1])){hasCsvHeader=true;continue;}
         const qm=line.startsWith('"')?line.match(/^"((?:[^"]|"")*)"\s*(?:,(.*))?$/):null;
         if(qm){
           const term=qm[1].replace(/""/g,'"').trim();
@@ -8689,7 +8690,7 @@ function redactionOptions(options={}){
   const defaultPacks=dictCore?dictCore.listPacks().filter(p=>p.defaultEnabled).map(p=>p.id):[];
   const dictionaryPacks=Array.isArray(options.dictionaryPacks)?[...new Set(options.dictionaryPacks.filter(s=>typeof s==='string'))].sort():defaultPacks.sort();
   const importedTerms=dictCore&&options.importedTerms?dictCore.parseImportedDictionary(options.importedTerms):[];
-  const allowHashes=Array.isArray(options.allowHashes)?[...new Set(options.allowHashes.filter(s=>typeof s==='string'))].slice(0,2000):[];
+  const allowHashes=Array.isArray(options.allowHashes)?[...new Set(options.allowHashes.filter(s=>typeof s==='string'))].slice(-2000):[];
   return{customTerms,includeContextCandidates:options.includeContextCandidates===true,customSimilarity:options.customSimilarity===true,dictionaryPacks,importedTerms,allowHashes,entropyDetection:options.entropyDetection===true};
 }
 function redactionState(options){
@@ -9828,7 +9829,7 @@ function importWorkerMain(){
               }
               const parsedWb=pplx.parseWorkbook({workbookXml,relsXml,sharedStringsXml,sheets});
               users.push(...parsedWb.users);projects.push(...parsedWb.projects);for(const acc of parsedWb.accounts)accounts.add(acc);
-            }catch(error){if(/ZIP .* limit|too many nested/i.test(error?.message||''))throw error;}
+            }catch(error){if(/ZIP .* limit|safe compression ratio|too many nested/i.test(error?.message||''))throw error;}
             continue;
           }
           if(/\.jsonl\.zst$/i.test(name)){sawZst=true;continue;}
@@ -10407,12 +10408,11 @@ function syncPersistedRedactionState(state,opts={}){
     return{ok:true,truncated,error:''};
   }catch(err){
     let restored=hadPrevious;
-    try{
-      for(const [k,oldVal]of backup){
-        if(oldVal===null)localStorage.removeItem(k);
-        else localStorage.setItem(k,oldVal);
-      }
-    }catch{restored=false;}
+    for(const k of keys){try{localStorage.removeItem(k);}catch{}}
+    for(const [k,oldVal]of backup){
+      if(oldVal===null)continue;
+      try{localStorage.setItem(k,oldVal);}catch{restored=false;}
+    }
     return{ok:false,truncated:false,hadPrevious,restored,error:err?.message||String(err)};
   }
 }
