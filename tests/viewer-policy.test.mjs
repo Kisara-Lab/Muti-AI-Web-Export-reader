@@ -73,17 +73,38 @@ test('package.json defines npm test, exact pinned bundled deps, matching viewer 
   }
 });
 
-test('online CSP disallows plaintext http: and pins exact script/style URLs (#61)',()=>{
+test('online CSP disallows plaintext http: and pins exact script/style URLs (#61)',async()=>{
+  const fs=await import('node:fs/promises');
+  const {devDependencies:deps}=JSON.parse(await fs.readFile(new URL('../package.json',import.meta.url),'utf8'));
   const online=viewerPolicy(fixture(''),{offline:false}).match(/content="([^"]+)"/)[1];
   const imgSrc=online.split(';').find(d=>d.trim().startsWith('img-src '));
   const scriptSrc=online.split(';').find(d=>d.trim().startsWith('script-src '));
   const styleSrc=online.split(';').find(d=>d.trim().startsWith('style-src '));
   assert.ok(imgSrc&&!imgSrc.includes('http:'));
   assert.ok(imgSrc.includes('https:'));
-  assert.ok(scriptSrc.includes('https://cdn.jsdelivr.net/npm/marked@18.4.0/lib/marked.umd.js'));
-  assert.ok(styleSrc.includes('https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/github.min.css'));
-  assert.ok(!/https:\/\/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)(?=[\s;])/.test(scriptSrc));
-  assert.ok(!/https:\/\/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)(?=[\s;])/.test(styleSrc));
+  const scriptTokens=scriptSrc.trim().split(/\s+/).slice(1);
+  const scriptUrls=scriptTokens.filter(t=>/^https?:\/\//i.test(t));
+  const scriptNonUrls=scriptTokens.filter(t=>!/^https?:\/\//i.test(t));
+  assert.equal(scriptNonUrls.length,3);
+  assert.match(scriptNonUrls[0],/^'sha256-[A-Za-z0-9+/=]+'$/);
+  assert.match(scriptNonUrls[1],/^'sha256-[A-Za-z0-9+/=]+'$/);
+  assert.equal(scriptNonUrls[2],'blob:');
+  assert.deepEqual(scriptUrls,[
+    `https://cdn.jsdelivr.net/npm/marked@${deps.marked}/lib/marked.umd.js`,
+    `https://unpkg.com/marked@${deps.marked}/lib/marked.umd.js`,
+    `https://cdn.jsdelivr.net/npm/jszip@${deps.jszip}/dist/jszip.min.js`,
+    `https://unpkg.com/jszip@${deps.jszip}/dist/jszip.min.js`,
+    `https://cdnjs.cloudflare.com/ajax/libs/highlight.js/${deps['@highlightjs/cdn-assets']}/highlight.min.js`,
+    `https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@${deps['@highlightjs/cdn-assets']}/build/highlight.min.js`,
+    `https://cdn.jsdelivr.net/npm/mermaid@${deps.mermaid}/dist/mermaid.min.js`,
+    `https://unpkg.com/mermaid@${deps.mermaid}/dist/mermaid.min.js`
+  ]);
+  const styleTokens=styleSrc.trim().split(/\s+/).slice(1);
+  assert.deepEqual(styleTokens,[
+    "'unsafe-inline'",
+    `https://cdnjs.cloudflare.com/ajax/libs/highlight.js/${deps['@highlightjs/cdn-assets']}/styles/github.min.css`,
+    `https://cdnjs.cloudflare.com/ajax/libs/highlight.js/${deps['@highlightjs/cdn-assets']}/styles/github-dark.min.css`
+  ]);
 });
 
 test('every literal UI string passed to t(...) has an EN dictionary entry (#74)',async()=>{

@@ -11,18 +11,49 @@ const core=fs.readFileSync('src/analysis-core.js','utf8').trim();
 const failures=[];
 const fail=m=>failures.push(m);
 if(embedFeatures(html).replace(/\r\n?/g,'\n')!==html.replace(/\r\n?/g,'\n'))fail('Embedded feature workers or libraries differ from their maintained sources');
-const cdnChecks=[
-  ['marked','node_modules/marked/lib/marked.umd.js',`https://cdn.jsdelivr.net/npm/marked@${pkg.devDependencies.marked}/lib/marked.umd.js`],
-  ['jszip','node_modules/jszip/dist/jszip.min.js',`https://cdn.jsdelivr.net/npm/jszip@${pkg.devDependencies.jszip}/dist/jszip.min.js`],
-  ['@highlightjs/cdn-assets','node_modules/@highlightjs/cdn-assets/highlight.min.js',`https://cdnjs.cloudflare.com/ajax/libs/highlight.js/${pkg.devDependencies['@highlightjs/cdn-assets']}/highlight.min.js`],
-  ['@highlightjs/cdn-assets (light CSS)','node_modules/@highlightjs/cdn-assets/styles/github.min.css',`https://cdnjs.cloudflare.com/ajax/libs/highlight.js/${pkg.devDependencies['@highlightjs/cdn-assets']}/styles/`],
-  ['@highlightjs/cdn-assets (dark CSS)','node_modules/@highlightjs/cdn-assets/styles/github-dark.min.css',`https://cdnjs.cloudflare.com/ajax/libs/highlight.js/${pkg.devDependencies['@highlightjs/cdn-assets']}/styles/`],
-  ['mermaid','node_modules/mermaid/dist/mermaid.min.js',`https://cdn.jsdelivr.net/npm/mermaid@${pkg.devDependencies.mermaid}/dist/mermaid.min.js`]
+const sriOf=filePath=>'sha384-'+createHash('sha384').update(fs.readFileSync(filePath)).digest('base64');
+const markedVer=pkg.devDependencies.marked,jszipVer=pkg.devDependencies.jszip,hljsVer=pkg.devDependencies['@highlightjs/cdn-assets'],mermaidVer=pkg.devDependencies.mermaid;
+const expectedScripts=[
+  ['marked','node_modules/marked/lib/marked.umd.js',[`https://cdn.jsdelivr.net/npm/marked@${markedVer}/lib/marked.umd.js`,`https://unpkg.com/marked@${markedVer}/lib/marked.umd.js`]],
+  ['JSZip','node_modules/jszip/dist/jszip.min.js',[`https://cdn.jsdelivr.net/npm/jszip@${jszipVer}/dist/jszip.min.js`,`https://unpkg.com/jszip@${jszipVer}/dist/jszip.min.js`]],
+  ['highlight.js','node_modules/@highlightjs/cdn-assets/highlight.min.js',[`https://cdnjs.cloudflare.com/ajax/libs/highlight.js/${hljsVer}/highlight.min.js`,`https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@${hljsVer}/build/highlight.min.js`]],
+  ['Mermaid','node_modules/mermaid/dist/mermaid.min.js',[`https://cdn.jsdelivr.net/npm/mermaid@${mermaidVer}/dist/mermaid.min.js`,`https://unpkg.com/mermaid@${mermaidVer}/dist/mermaid.min.js`]]
 ];
-for(const [label,filePath,urlToken]of cdnChecks){
-  if(!html.includes(urlToken))fail(`Viewer CDN URL version out of sync for ${label}: expected ${urlToken}`);
-  const expectedSri='sha384-'+createHash('sha384').update(fs.readFileSync(filePath)).digest('base64');
-  if(!html.includes(expectedSri))fail(`Viewer SRI hash out of sync for ${label}: expected ${expectedSri}`);
+const integrityBlock=html.match(/const optionalLibraryIntegrity=\{([\s\S]*?)\};/);
+const integrityEntries=integrityBlock?[...integrityBlock[1].matchAll(/'([^']+)'\s*:\s*'([^']+)'/g)].map(m=>[m[1],m[2]]):[];
+const integrityMap=new Map(integrityEntries);
+if(!integrityBlock||integrityEntries.length!==expectedScripts.length||integrityMap.size!==expectedScripts.length)fail('optionalLibraryIntegrity map in viewer.html is missing or has unexpected entries');
+const loaderFnMatch=html.match(/function loadOptionalScript\(name,urls,ready\)\{([\s\S]*?)\r?\n\}/);
+if(!loaderFnMatch||!loaderFnMatch[1].includes("script.crossOrigin='anonymous'")||!loaderFnMatch[1].includes('script.integrity=optionalLibraryIntegrity[name]'))fail('loadOptionalScript in viewer.html must bind crossOrigin and optionalLibraryIntegrity[name]');
+const totalLoaderCalls=[...html.matchAll(/(?<!function\s)loadOptionalScript\(/g)].length;
+const loaderCalls=[...html.matchAll(/loadOptionalScript\(\s*'([^']+)'\s*,\s*\[([^\]]*)\]/g)].map(m=>[m[1],[...m[2].matchAll(/'([^']+)'/g)].map(u=>u[1])]);
+if(totalLoaderCalls!==expectedScripts.length||loaderCalls.length!==expectedScripts.length||new Set(loaderCalls.map(([n])=>n)).size!==expectedScripts.length)fail('Unexpected loadOptionalScript invocations in viewer.html');
+for(const [name,filePath,expectedUrls]of expectedScripts){
+  const expectedSri=sriOf(filePath);
+  if(integrityMap.get(name)!==expectedSri)fail(`Viewer SRI hash out of sync for ${name}: expected ${expectedSri}`);
+  const call=loaderCalls.find(([n])=>n===name);
+  if(!call||call[1].length!==expectedUrls.length||!expectedUrls.every((u,i)=>call[1][i]===u))fail(`Viewer loader URLs out of sync for ${name}: expected ${expectedUrls.join(', ')}`);
+}
+const themeFnMatch=html.match(/^function ensureHighlightTheme\(\)\{(.+)\}\r?$/m);
+const themeStylePrefix=`https://cdnjs.cloudflare.com/ajax/libs/highlight.js/${hljsVer}/styles/`;
+if(!themeFnMatch)fail('ensureHighlightTheme() in viewer.html was not found');
+else{
+  const body=themeFnMatch[1];
+  if(!body.includes(`link.href='${themeStylePrefix}'+(dark?'github-dark':'github')+'.min.css'`))fail(`ensureHighlightTheme() URL out of sync: expected ${themeStylePrefix}`);
+  if(!body.includes("link.crossOrigin='anonymous'"))fail('ensureHighlightTheme() must bind link.crossOrigin="anonymous"');
+  const cssSri=body.match(/link\.integrity=dark\?'(sha384-[^']+)':'(sha384-[^']+)'/);
+  const expectedDarkSri=sriOf('node_modules/@highlightjs/cdn-assets/styles/github-dark.min.css');
+  const expectedLightSri=sriOf('node_modules/@highlightjs/cdn-assets/styles/github.min.css');
+  if(!cssSri||cssSri[1]!==expectedDarkSri||cssSri[2]!==expectedLightSri)fail('ensureHighlightTheme() CSS SRI hashes out of sync with @highlightjs/cdn-assets stylesheets');
+}
+const allowedCdnUrls=new Set([
+  ...expectedScripts.flatMap(([, ,urls])=>urls),
+  `${themeStylePrefix}github.min.css`,
+  `${themeStylePrefix}github-dark.min.css`,
+  themeStylePrefix
+]);
+for(const match of html.matchAll(/https?:\/\/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)[^\s'"`<>);]*/g)){
+  if(!allowedCdnUrls.has(match[0]))fail(`Unexpected or stale CDN URL in viewer.html: ${match[0]}`);
 }
 if(!/<meta http-equiv="Content-Security-Policy" content="[^"]+">/.test(html))fail('Missing viewer content policy');
 const verMatch=html.match(/<meta name="app-version" content="([^"]+)">/);
