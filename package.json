@@ -30,6 +30,6 @@
     "@playwright/test": "1.65.2",
     "jszip": "3.10.2",
     "marked": "18.4.0",
-    "mermaid": "12.4.1"
+    "mermaid": "13.0.0"
   }
 }
